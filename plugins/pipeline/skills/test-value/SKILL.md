@@ -51,6 +51,10 @@ Never written, because each answers none of the three questions:
 - a test of the language, the framework or a library;
 - a test of what a gate rejects earlier: a type, an interface, a missing method or service;
 - a test that reads a project file and asserts its text or structure;
+- a test that pins a value the product's own users set while it runs: a setting a store owner
+  changes in the admin, a label or a sort order an editor picks. The day they change it, the test
+  fails and nothing is broken. Prove the code around the value instead: what a migration or a data
+  patch writes, and what the code does with each value the setting can take;
 - a second row for a branch another row already takes.
 
 ## How the levels divide the proof
@@ -100,7 +104,7 @@ What a test that does not earn its place looks like. A hit is read before it is 
 
 | Class | What it looks like | Cleared when |
 |---|---|---|
-| **restates** — no rule | The assertions read the production line back: a getter returns the constructor's argument, a constant or an enum case has its literal value, a value object holds what was assigned, a default is the declared default. | The value passes through a transformation, a validation or a derivation; an invariant relates two values (*a record never changed was last changed when it was made*); or the literal is a published contract — a stored value, a field on the wire, a code a client matches on — which is pinned once, where the contract is defined. |
+| **restates** — no rule | The assertions read the production line back: a getter returns the constructor's argument, a constant or an enum case has its literal value, a value object holds what was assigned, a default is the declared default. Or it reads back, from the running product, a value its users set while it runs: the setting an admin holds today. | The value passes through a transformation, a validation or a derivation; an invariant relates two values (*a record never changed was last changed when it was made*); or the literal is a published contract — a stored value, a field on the wire, a code a client matches on — which is pinned once, where the contract is defined. A setting is cleared only when the test puts the value in place itself and asserts what the code does with it. |
 | **tool** — no rule of the product | It proves the language, the framework, the ORM or a library: a read-only property refuses a write, a typed parameter refuses another type, a container returns a service, a request with a malformed field is answered by the framework itself. | The product configures the tool, and the test proves the effect of that configuration. |
 | **dead** — runs nowhere | Skipped wherever the suite runs (a service it needs is in no environment that runs it), marked incomplete, guarding a branch no caller can reach, or testing what no longer exists. | It runs in a place the project's suite runs — name the place. |
 | **vacuous** — a rule, no proof | It cannot fail when its rule breaks: it asserts a stub's canned answer; it computes the expected value with the code under test; it asserts an absence with no presence beside it; it asserts inside a branch or a loop that may not run; it repeats what an earlier assertion already decided; it expects a refusal that another check produces first, for everyone; its name promises more than its body checks. | A defect that breaks the rule turns it red — shown by a run, not argued. |
