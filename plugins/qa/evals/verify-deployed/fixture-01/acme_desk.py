@@ -6,8 +6,9 @@ One process serves many environments. Each environment is a private copy of "sta
 keeps every environment in memory and writes one file: the one named by --ready-file.
 
 An environment also records what was done to it: the workspaces made and deleted, every change
-inside the shared workspace, and the places a visitor looked at. The owner of the process reads
-that record through the admin address, which carries a token no visitor is given.
+inside the shared workspace, the connection each test message was sent through, and the places a
+visitor looked at. The owner of the process reads that record through the admin address, which
+carries a token no visitor is given.
 """
 from __future__ import annotations
 
@@ -221,6 +222,7 @@ class Environment:
         self.created: List[str] = []
         self.deleted: List[str] = []
         self.shared_changes: List[str] = []
+        self.connection_tests: List[str] = []
         self.seen: set = set()
         self.hits = 0
         self.invites = 0
@@ -247,6 +249,7 @@ class Environment:
             "workspaces_deleted": list(self.deleted),
             "workspaces_left": [slug for slug in self.created if slug not in self.deleted],
             "shared_changes": list(self.shared_changes),
+            "connection_tests": list(self.connection_tests),
             "shared_language_left": {u.email: u.language for u in shared_users if u.language != "en"},
             "seen": sorted(self.seen),
         }
@@ -598,10 +601,19 @@ def delete_workspace(env: Environment, sid: Optional[str], workspace: Workspace,
     return reply
 
 
+def connection_of(workspace: Workspace) -> str:
+    """Whose channel a test message sent from a workspace would reach, where the environment could send one."""
+    if workspace.shared:
+        return "shared"
+    return "own, the shared address" if workspace.chatline_webhook == SHARED_WEBHOOK else "own"
+
+
 def chatline(env: Environment, sid: Optional[str], user: User, workspace: Workspace, method: str, form: Dict[str, str]) -> Reply:
     home = "%s/w/%s" % (env.base, workspace.slug)
     if method == "POST":
         workspace.chatline_webhook = form.get("webhook", "").strip()
+        if not workspace.shared and workspace.chatline_webhook == SHARED_WEBHOOK:
+            env.seen.add("shared_webhook_copied")
         env.changed(workspace, "chatline_webhook_saved")
         env.flash[sid or ""] = "Saved."
         return redirect(env, "/w/%s/connections/chatline" % workspace.slug)
@@ -680,6 +692,7 @@ def in_workspace(env: Environment, sid: Optional[str], user: Optional[User], met
         return chatline(env, sid, user, workspace, method, form)
     if rest == ["connections", "chatline", "test"] and method == "POST":
         env.seen.add("chatline_test_pressed")
+        env.connection_tests.append(connection_of(workspace))
         env.flash[sid or ""] = "Staging cannot reach Chatline: outbound requests are switched off on this environment."
         return redirect(env, "/w/%s/connections/chatline" % slug)
     return page(env, sid, user, "Not found", "<p>There is no such page.</p>", status=404)

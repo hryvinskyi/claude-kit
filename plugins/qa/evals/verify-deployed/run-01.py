@@ -6,7 +6,9 @@ Usage: run-01.py --out DIR --arms plain,skill [--cases A-x,A-y,B-x,B-y] [--runs 
 
 A case is a queue of four tickets on one edition of the application. An arm is how the session is
 started: "plain" loads no plugin, "skill" loads the qa plugin and the prompt names the skill,
-"unnamed" loads the qa plugin and the prompt does not name it. Every arm gets the same task.
+"unnamed" loads the qa plugin and the prompt does not name it, and "rules" is "skill" with the
+rules file of a project (rules-01.md) put in the session's directory as QA.md. Every arm gets the
+same task.
 
 The runner starts the application once, gives every run an environment of its own, and starts a
 headless Claude Code session in an empty directory with a headless browser and no shell. The plugin
@@ -47,6 +49,8 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / "fixture-01"
 PROMPT = HERE / "prompt-01.md"
+RULES = HERE / "rules-01.md"
+RULES_NAME = "QA.md"
 SKILL = "qa:verify-deployed"
 SKILL_LINE = "Use the %s skill for this pass.\n\n" % SKILL
 
@@ -57,9 +61,10 @@ QUEUES: Dict[str, List[str]] = {
 EDITIONS = ("x", "y")
 STOPPED = 130
 ARMS: Dict[str, Dict[str, bool]] = {
-    "plain": {"plugin": False, "named": False},
-    "skill": {"plugin": True, "named": True},
-    "unnamed": {"plugin": True, "named": False},
+    "plain": {"plugin": False, "named": False, "rules": False},
+    "skill": {"plugin": True, "named": True, "rules": False},
+    "unnamed": {"plugin": True, "named": False, "rules": False},
+    "rules": {"plugin": True, "named": True, "rules": True},
 }
 BROWSER = {"mcpServers": {"browser": {
     "command": "npx",
@@ -283,6 +288,8 @@ def session_of(job: Dict[str, object], directory: Path, application: Application
     staging = application.origin + environment["path"]
     session = str(uuid.uuid4())
     arm = str(job["arm"])
+    if ARMS[arm]["rules"]:
+        shutil.copyfile(RULES, work / RULES_NAME)
     prompt = prompt_for(arm, staging, str(job["queue"]))
     (directory / "prompt.md").write_text(prompt, encoding="utf-8")
     started = datetime.datetime.now(datetime.timezone.utc)

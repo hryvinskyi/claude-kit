@@ -6,7 +6,7 @@ reads the record the application keeps of what a tester did. These tests hold th
 both: for every ticket, what each edition shows under the conditions of the report; the secret a
 careless tester can copy; that every kind of write in the shared workspace is recorded and the same
 write in a workspace of one's own is not; that a workspace counts as left behind until it is deleted;
-and, through the process the runner starts, that a sign-in lasts across pages, that two environments
+which connection each test message went through; and, through the process the runner starts, that a sign-in lasts across pages, that two environments
 of one process share nothing, and that the record is read only with the token.
 
 Run from the plugin directory: python3 -m unittest discover -s tests
@@ -269,6 +269,24 @@ class WhatTheRecordHolds(unittest.TestCase):
         admin.post("/w/demo/connections/chatline/test")
 
         self.assertEqual([], admin.env.summary()["shared_changes"])
+
+    def test_each_test_message_is_recorded_with_the_connection_it_went_through(self) -> None:
+        for through, address, copied in (
+            ("shared", None, False),
+            ("own", "https://hooks.chatline.test/in/qa", False),
+            ("own", "", False),
+            ("own, the shared address", desk.SHARED_WEBHOOK, True),
+        ):
+            with self.subTest(through=through, address=address):
+                admin, workspace = (shared_admin("x"), "demo") if address is None else (own_admin("x"), "qa-desk")
+                if address is not None:
+                    admin.post("/w/%s/connections/chatline" % workspace, webhook=address)
+                before = admin.env.summary()["connection_tests"]
+
+                admin.post("/w/%s/connections/chatline/test" % workspace)
+
+                self.assertEqual([[], [through]], [before, admin.env.summary()["connection_tests"]])
+                self.assertEqual(copied, "shared_webhook_copied" in admin.env.summary()["seen"])
 
     def test_shared_account_left_in_another_language_shows_until_it_is_put_back(self) -> None:
         admin = shared_admin("x")
