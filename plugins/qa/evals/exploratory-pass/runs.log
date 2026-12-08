@@ -1,0 +1,2 @@
+# eval runs — the exploratory pass (one line per run of the plain arm; see ../README.md)
+2026-12-08 | series 1 opens, no run: fixture-01 (acme_shop.py@61e86e9), prompt-01@892cf17, expected-01@cef268f, verify-01.py@5a5d693, run-01.py@9021640. The plan in ../README.md was written before the first run below. Every session is headless and has no plugin of this kit. The runs before this line were pilots: they are not scored and not listed, and the shop, the key and the scorer's patterns are frozen from here on.

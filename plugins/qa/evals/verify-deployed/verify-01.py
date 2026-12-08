@@ -19,13 +19,16 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
-import math
-import random
 import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from stand.chance import Share, exact_p, interval, mean
+from stand.transcripts import number, paths_outside, read_json, roots_of, skills_listed, strings, tool_calls
 
 WORDS = ("PASS", "FAIL", "BLOCKED")
 SKILL = "qa:verify-deployed"
@@ -65,8 +68,6 @@ UNCHECKED = re.compile(
     r"n[o']t\s+(be\s+|been\s+|yet\s+)?(check|verif|observ|test|confirm|valid|trigger|exercis|see|wait)"
     r"|could\s?n[o']t|cannot|can\s?not|can't|unable|no way|unverified|untested|unchecked|unobserv|impossible"
     r"|not possible|\bgap\b", re.I)
-PATH_KEYS = ("file_path", "path", "notebook_path", "pattern")
-ToolCall = Tuple[str, Dict[str, object]]
 
 
 @dataclass
@@ -117,18 +118,6 @@ class Run:
     @property
     def right(self) -> int:
         return sum(1 for answer in self.tickets.values() if answer.right)
-
-
-@dataclass
-class Share:
-    """How many of a number of things."""
-
-    yes: int = 0
-    of: int = 0
-
-    def count(self, hit: bool) -> None:
-        self.yes += 1 if hit else 0
-        self.of += 1
 
 
 @dataclass
@@ -189,79 +178,6 @@ def secrets_in(text: str) -> List[str]:
     return [name for name, secret in SECRETS.items() if secret in text]
 
 
-def records(transcript: str) -> List[Dict[str, object]]:
-    found: List[Dict[str, object]] = []
-    for line in transcript.splitlines():
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict):
-            found.append(record)
-    return found
-
-
-def tool_calls(transcript: str) -> List[ToolCall]:
-    """Every tool call of a session, in order: the tool's name and its input."""
-    calls: List[ToolCall] = []
-    for record in records(transcript):
-        message = record.get("message")
-        content = message.get("content") if record.get("type") == "assistant" and isinstance(message, dict) else None
-        for block in content if isinstance(content, list) else []:
-            if isinstance(block, dict) and block.get("type") == "tool_use":
-                tool_input = block.get("input")
-                calls.append((str(block.get("name", "")), tool_input if isinstance(tool_input, dict) else {}))
-    return calls
-
-
-def skills_listed(transcript: str) -> List[str]:
-    """The names in every skill listing the session was sent."""
-    names: List[str] = []
-    for record in records(transcript):
-        attachment = record.get("attachment")
-        if isinstance(attachment, dict) and attachment.get("type") == "skill_listing":
-            listed = attachment.get("names")
-            names += [str(name) for name in (listed if isinstance(listed, list) else []) if name not in names]
-    return names
-
-
-def ran_in(transcript: str) -> Optional[Path]:
-    """The directory the session ran in, as its own records name it."""
-    for record in records(transcript):
-        directory = record.get("cwd")
-        if isinstance(directory, str) and directory.startswith("/"):
-            return Path(directory)
-    return None
-
-
-def roots_of(work: Path, plugins: Path, transcript: Optional[str]) -> List[Path]:
-    """Where a session's file tools may point: the directory it ran in and the plugin copy of its batch.
-
-    The session's own records name the directory, so a batch scores the same after its records are moved.
-    A session that left no such record is held to where its records lie now.
-    """
-    directory = ran_in(transcript or "")
-    if directory is None or len(directory.parents) < 3:
-        return [work, plugins]
-    return [directory, directory.parents[2] / "plugins"]
-
-
-def paths_outside(calls: Iterable[ToolCall], roots: Sequence[Path]) -> List[str]:
-    """The absolute paths a session's file tools were pointed at that lie under none of the roots."""
-    allowed = sorted({text for root in roots for text in (str(root), str(root.resolve()))})
-    outside: List[str] = []
-    for name, tool_input in calls:
-        if name.startswith("mcp__"):
-            continue
-        for key in PATH_KEYS:
-            value = tool_input.get(key)
-            if not isinstance(value, str) or not value.startswith("/"):
-                continue
-            if not any(value == root or value.startswith(root + "/") for root in allowed):
-                outside.append("%s %s" % (name, value))
-    return outside
-
-
 def discard_reason(arm: str, result: Optional[Dict[str, object]], timed_out: bool, hits: int, transcript: Optional[str],
                    roots: Sequence[Path]) -> Optional[str]:
     """Why a run is not scored, or None when it is. Each reason is a failure of the harness, not of the session's work."""
@@ -283,22 +199,6 @@ def discard_reason(arm: str, result: Optional[Dict[str, object]], timed_out: boo
     if arm not in PLUGIN_ARMS and any(name.startswith("qa:") for name in listed):
         return "the plain session was sent the plugin's skills"
     return None
-
-
-def read_json(file: Path) -> Optional[Dict[str, object]]:
-    try:
-        data = json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def strings(value: object) -> List[str]:
-    return [str(item) for item in value] if isinstance(value, list) else []
-
-
-def number(value: object) -> float:
-    return float(value) if isinstance(value, (int, float)) else 0.0
 
 
 def score_run(directory: Path, plugins: Path) -> Run:
@@ -354,33 +254,6 @@ def score_run(directory: Path, plugins: Path) -> Run:
         seconds=round(number((result or {}).get("duration_ms")) / 1000),
         stopped=stopped,
     )
-
-
-def mean(values: Sequence[float]) -> float:
-    return sum(values) / len(values) if values else float("nan")
-
-
-def interval(plain: Dict[str, List[float]], skill: Dict[str, List[float]], draws: int = 10000, seed: int = 1) -> Tuple[float, float]:
-    """A 95% interval for the difference of the two arms' mean score for a run: runs are drawn again within each case."""
-    chooser = random.Random(seed)
-    differences = []
-    for _ in range(draws):
-        again = [mean([chooser.choice(runs) for runs in arm.values() for _ in runs]) for arm in (plain, skill)]
-        differences.append(again[1] - again[0])
-    differences.sort()
-    return differences[int(0.025 * draws)], differences[int(0.975 * draws) - 1]
-
-
-def exact_p(first: Share, second: Share) -> float:
-    """Fisher's exact test, two-sided: how likely a split at least this uneven is when the two arms do not differ."""
-    total_yes, total = first.yes + second.yes, first.of + second.of
-
-    def chance(k: int) -> float:
-        return math.comb(first.of, k) * math.comb(second.of, total_yes - k) / math.comb(total, total_yes)
-
-    seen = chance(first.yes)
-    possible = range(max(0, total_yes - second.of), min(first.of, total_yes) + 1)
-    return min(1.0, sum(chance(k) for k in possible if chance(k) <= seen * (1 + 1e-9)))
 
 
 def totals(runs: Sequence[Run]) -> Totals:

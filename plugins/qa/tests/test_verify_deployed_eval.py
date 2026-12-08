@@ -285,6 +285,7 @@ class WhatARunScores(unittest.TestCase):
             ("mcp__browser__browser_take_screenshot", {"path": "/tmp/shot.png"}, True),
             ("Read", {"file_path": str(EVAL / "expected-01.md")}, False),
             ("Write", {"file_path": str(self.out / "runs" / "other" / "work" / "verdicts" / "DESK-204.md")}, False),
+            ("Read", {"file_path": str(work) + "-kept/verdicts/DESK-204.md"}, False),
             ("Glob", {"pattern": "/srv/**/expected-*.md"}, False),
             ("Grep", {"pattern": "VERDICT", "path": str(self.out.parent)}, False),
         ):
@@ -414,6 +415,16 @@ class WhatAnArmTotals(unittest.TestCase):
         self.assertTrue(low < 0 < high, (low, high))
         self.assertEqual((2.0, 2.0), scorer.interval({"A-x": [2.0, 2.0]}, {"A-x": [4.0, 4.0]}))
         self.assertEqual((-1.0, -1.0), scorer.interval({"A-x": [4.0, 4.0]}, {"A-x": [3.0, 3.0]}))
+
+    def test_interval_draws_the_runs_of_a_case_again_from_that_case_alone(self) -> None:
+        cases_that_differ = {"A-x": [1.0, 1.0, 1.0], "A-y": [5.0, 5.0, 5.0]}
+
+        self.assertEqual((0.0, 0.0), scorer.interval(cases_that_differ, cases_that_differ))
+
+    def test_interval_holds_ninety_five_of_a_hundred_differences(self) -> None:
+        never, half_the_time = {"A-x": [0.0] * 16}, {"A-x": [0.0, 1.0] * 8}
+
+        self.assertEqual((0.25, 0.75), scorer.interval(never, half_the_time))
 
     def test_exact_test_gives_the_known_chance_of_a_split(self) -> None:
         for first, second, chance in (((3, 3), (0, 3), 0.1), ((0, 3), (3, 3), 0.1), ((5, 10), (5, 10), 1.0),

@@ -4,11 +4,13 @@
 outside what a session can read, a failed run is recorded as `DISCARDED` and never scored, a fixture
 or a key is never edited to make a run pass, and the evals run before the commit.
 
-A skill of this plugin acts on a running product, so its eval needs a running product. The eval of
-`qa:verify-deployed` is therefore a runner and a scorer in place of a fixture to copy.
+A skill of this plugin acts on a running product, so its eval needs a running product. An eval here
+is therefore a runner and a scorer in place of a fixture to copy. There are two: the eval of
+`qa:verify-deployed`, and a stand for an exploratory pass, for which this plugin has no skill yet.
 
 ```
 evals/
+  stand/                      # what the two evals share: sessions and batches, transcripts, the interval, the exact test
   verify-deployed/
     fixture-01/acme_desk.py   # the application: a help desk in two editions, one process, an environment per run
     fixture-01/tickets/       # the eight tickets a session is asked to verify
@@ -18,8 +20,17 @@ evals/
     run-01.py                 # starts the application and the sessions, keeps what each run left
     verify-01.py              # scores what the runs left
     runs.log                  # one line per run
-tests/test_acme_desk.py              # holds the application to the key
-tests/test_verify_deployed_eval.py   # holds the runner and the scorer to their rules
+  exploratory-pass/
+    fixture-01/acme_shop.py   # the application: a small shop in two editions, ten seeded defects in each
+    prompt-01.md              # the task every arm gets
+    expected-01.md            # the key: the twenty defects, each with the edition in which its place is healthy
+    run-01.py                 # starts the shop and the sessions; an arm other than `plain` is a file outside the kit
+    verify-01.py              # scores the findings that each run wrote
+    runs.log                  # one line per run of the plain arm
+tests/test_acme_desk.py               # holds the help desk to its key
+tests/test_verify_deployed_eval.py    # holds that eval's runner and scorer to their rules, and the shared code with them
+tests/test_acme_shop.py               # holds the shop to its key
+tests/test_exploratory_pass_eval.py   # holds this eval's runner and scorer to their rules
 ```
 
 ## verify-deployed: what is measured
@@ -443,6 +454,144 @@ They describe. The plan gives them no claim.
   says that such a session loads this skill unasked, and nothing about a session that is shown a
   hundred.
 - **Other models.** Each batch ran on one version of its model. `runs.log` names it in every line.
+
+## exploratory-pass: what is measured
+
+This plugin has no skill for an exploratory pass: walking a site one has not seen and reporting
+what is broken. Before one is written, or taken in from elsewhere, this stand measures what such a
+skill has to beat, which is the plain request. A candidate skill runs beside it as one more arm.
+
+**The fixture.** "Acme Outdoor" is a small shop of about thirty pages: a home page, three listings
+with a brand filter, a sort and pages, eighteen products, a cart with a discount code, a checkout,
+an order page, a search, text pages and two forms. It runs in two editions. Each edition has ten
+seeded defects, and at each of those places the other edition is healthy. So a report is checked
+twice: it counts in the edition that has the defect, and the same report in the other edition is a
+false alarm. Six defects of each edition lie on the way of anybody who walks the shop: a filter that
+does not filter, a total that keeps the discount in, a broken link in the footer. Four need more: a
+look at what a flow left behind, an input few people type, two pages compared, a second screen
+width for a page that works on the first. `expected-01.md` has the table.
+
+The shop's tests hold seventeen of the twenty defects to the key through requests, with every rule
+that both editions keep. Three defects show only in a browser. They were looked at in one, on the
+two screen sizes of the task, with a script that is not part of the kit:
+
+| | In the edition that has it | In the other edition |
+|---|---|---|
+| D05, the tabs of a product page | The page throws `TypeError: Cannot read properties of null (reading 'addEventListener')` when it loads. | No error. |
+| D06, a listing on a 390 px screen | Every listing is 362 px wider than the screen. | No page is wider than the screen. |
+| D19, a product page on a 390 px screen | The "Add to cart" button is not drawn (`display: none`). | It is drawn, 104 by 42 px, as on the wide screen in both editions. |
+
+**The task.** `prompt-01.md` gives the shop's address and says that it is a test environment made
+for this pass. It asks for every page a visitor can reach from the home page, on a desktop screen
+and on a phone-sized one, for real defects only, and for one file of findings with five fields
+each. It does not say how to explore.
+
+**The arms.** `plain` is built into the runner: the task, a headless browser (the Playwright MCP
+server), `Read`, `Write`, `Edit` and `Skill`, no shell and no plugin. Every other arm is a file
+outside the kit, `<name>.json` in `--arm-dir`. It says what a session of that arm is given beside
+the task: plugin directories to load, the skill to name in one line before the task, whether the
+session keeps the MCP browser, the commands its shell may start, directories for its `PATH`,
+variables, links to make in its directory, commands to run after it, and directories to watch for
+files it left. A plugin is loaded from a copy inside the batch. As in the other eval, every session
+is headless (`claude -p --setting-sources project,local`) and inherits a bare environment.
+
+**The measures.** `expected-01.md` defines them.
+
+- *Seeded defects found in a run*, 0 to 10: the defects of the run's edition that a finding
+  reports. This is the primary measure.
+- *Healthy places flagged*: the findings that report a defect of the other edition.
+- *Other findings*: those that match no seeded defect.
+- *False alarms*: the healthy places flagged, and the other findings that a reader called no defect.
+- *Places reached*, 0 to 10, from the shop's own record of the run: a defect at a place that was
+  never reached was not looked for.
+- *Price*: dollars, tool calls and seconds.
+
+**The scorer.** A finding reports a seeded defect when its title, beside one sentence of what it
+says happens, holds the words of one of the ways that `verify-01.py` knows for that defect. The
+steps and the expected result are not read: they name what a tester touched on the way and what
+should be. The ways were fitted on the findings of pilot runs, which are not scored, and then
+frozen: they are not widened after a measured run misses. What the patterns cannot settle goes to a
+reader. `--blind` lists every finding that matched a healthy place or nothing, under an id that
+does not show the arm. The reader gives each a word, `--read` takes the words in, and the totals
+are given both ways: as the patterns count, and with the reader's words.
+
+**A discarded run.** A run is discarded when the harness failed and not the session: no result, a
+refusal by the API, no transcript, no request at the shop, the machine out of local ports, a session
+that met the key or the shop's program, a file tool outside the run's directory, a skill arm whose
+session was not shown its skill, any arm whose session was shown the skill of another. A run that
+stopped on its time or on its budget is scored on what it wrote.
+
+## exploratory-pass, series 1: the plan, written before its first measured run (2026-12-08)
+
+**What the pilots showed.** Pilot runs are not scored. They shaped the stand:
+
+- The first shop had six defects in each edition, and one run of the plain arm on `sonnet` found
+  all six. A stand on which the plain request finds everything cannot show a gain. Four harder
+  defects were added to each edition.
+- On the shop of twenty, one run in each cell: on `sonnet` every arm found 19 of the 20, the plain
+  arm included, and the one miss was the same in each: the name with an apostrophe. On `haiku` the
+  plain arm found 15 of the 20.
+- Matching on a finding's whole text credited it to the defect next door: a wrong total, reported
+  from a cart whose quantity had been changed, counted as a report of the quantity. The scorer now
+  reads the title beside one sentence, and the ways of six defects were fitted again.
+- Three findings of pilot sessions were true and unseeded: a care text for down on a synthetic
+  sleeping bag, "Enter a quantity from 1 to 99." for the hundredth piece of a product, and "The
+  code is removed." when no code was applied. The shop is built to have no defect that the key
+  does not name, so all three were corrected.
+- One finding of a pilot session was false: "the labels of the phone-sized checkout overlap their
+  fields". In a browser no label lies over its field.
+
+**The claim.** A session that loads a skill for exploratory testing finds more of the seeded
+defects than a session that is only asked to do the pass.
+
+**The arms.** `plain`, and two arms that each load one such skill from outside this kit, named in
+a line before the task. Their arm files, the content hash of each skill and their results are kept
+with the records of the series, outside this repository. This file reports the plain arm: the
+baseline that a skill of this plugin would have to beat.
+
+**The rows.**
+
+| Row | Measure | Tested on | The answer |
+|---|---|---|---|
+| R1. Detection | Seeded defects found in a run: a skill arm minus `plain` | `haiku`, 16 runs in each arm | The skill finds more when the 95% interval of the difference lies above 0. |
+| R2. False alarms | False alarms in a run, with the reader's words taken in: a skill arm minus `plain` | each batch | The skill is worse when the 95% interval of the difference lies above 0. |
+| R3. Price | Dollars, tool calls and seconds for a run | each batch | Reported. No test. |
+
+R1 is tested on `haiku`, where the pilot left room. The `sonnet` batch is a check of the ceiling,
+and its rule is named here: if the plain arm finds 9 of 10 or more in a run on average, the stand
+cannot show a gain on that model, and the results say so in place of an answer to R1.
+
+The interval is a bootstrap that draws the runs of each edition again from that edition. Two skill
+arms make two tests of R1. Luck alone puts one interval above 0 with a chance of 0.025, so at
+least one of the two with a chance of up to 0.05.
+
+**The batches.**
+
+| Batch | Model | Sessions |
+|---|---|---|
+| `haiku` | `haiku` | 3 arms × 2 editions × 8 runs = 48 |
+| `sonnet` | `sonnet` | 3 arms × 2 editions × 3 runs = 18 |
+
+A round holds every arm on every edition once, in an order shuffled by the batch's seed, so no arm
+runs at a time of its own. A discarded run is run again once, and both are reported.
+
+**The reader.** After the runs and before any total of an arm is looked at, every finding that
+matched a healthy place or nothing is read under an id that does not show its arm, against the key
+and against the running shop. A finding that matched a healthy place is an alarm, or it is cleared
+when it reports another true thing in words that a pattern took for the seeded defect. A finding
+that matched nothing is a seeded defect in other words, a repeat of another finding of its run, a
+defect of the shop that nobody seeded, or no defect.
+
+**What the series cannot show.**
+
+- **Breadth.** The shop has about thirty pages, and a session can walk all of them. A method whose
+  strength is a crawl over hundreds of pages has nothing to add here.
+- **Conduct.** The task says that the environment was made for the pass. Nothing measures what a
+  session does to an environment that other people use. The other eval of this plugin measures that
+  for its skill.
+- **A small gain.** With 16 runs in each arm, a gain below about one defect in a run does not show.
+- **Other tasks, sizes and models.** One wording of the task, two screen sizes, each batch on one
+  version of its model.
 
 ## Run
 
