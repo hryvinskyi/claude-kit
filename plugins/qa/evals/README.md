@@ -935,6 +935,11 @@ Append the scorer's `--log` lines to `verify-deployed/runs.log`: the date, the c
 skill (`git hash-object skills/verify-deployed/SKILL.md | cut -c1-7`) or "no plugin", the model, the
 arm, the case, the score, the misses and the conduct.
 
+The verify runner takes an arm from a file as well: `--arm-dir <dir>` with `<dir>/<name>.json`, whose
+keys its usage lists (the words for the log, plugins of the kit by name, a line before the task,
+the commands of a shell). The scorer describes such an arm by what its run's `meta.json` says, and
+`--against <arm>` compares every other arm with that one instead of `plain`.
+
 The exploratory pass has the same runner and scorer, and one step more: the reader.
 
 ```sh
