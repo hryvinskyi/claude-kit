@@ -174,6 +174,13 @@ the outside edit left as found and named. It is a **command eval**, run by the p
 `feature/README.md`, paid and on the owner's word. The record itself (`bin/progress.py`) is pinned
 without a model by `tests/test_progress.py`.
 
+`qa/` is not an agent's directory either, and it has no fixture of its own. It evaluates
+`/pipeline:qa` as a whole on the two stands of the `qa` plugin: on the verify stand, the arm
+`qa/command.json` gives the stand's task to the command and is compared with the skill alone; on
+the exploratory stand, the line that the command's look around puts in its brief is compared with
+the plain request. It is a **command eval**, run by the procedure in `qa/README.md`, paid and on
+the owner's word. The check itself (`bin/qa.py`) is pinned without a model by `tests/test_qa.py`.
+
 `finding-verifier/` — `fixture-01` + `expected-01.md`, the same help desk with its change applied
 (`checkout/`) and the change as a diff file (`diff/change.diff`), and thirteen candidate findings in
 `prompt-01.md`: the review fixture's five defects, three of its decoys as a finding and as two

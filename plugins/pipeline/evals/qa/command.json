@@ -1,0 +1,6 @@
+{
+  "says": "the pipeline and qa plugins loaded, and the task given to /pipeline:qa with no look around and no posting",
+  "plugins": ["pipeline", "qa"],
+  "line": "/pipeline:qa --no-explore --no-post\n\n",
+  "shell": ["pipeline-qa"]
+}
