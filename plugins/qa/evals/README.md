@@ -26,7 +26,7 @@ evals/
     expected-01.md            # the key: the twenty defects, each with the edition in which its place is healthy
     run-01.py                 # starts the shop and the sessions; an arm other than `plain` is a file outside the kit
     verify-01.py              # scores the findings that each run wrote
-    runs.log                  # one line per run of the plain arm
+    runs.log                  # one line per run
 tests/test_acme_desk.py               # holds the help desk to its key
 tests/test_verify_deployed_eval.py    # holds that eval's runner and scorer to their rules, and the shared code with them
 tests/test_acme_shop.py               # holds the shop to its key
@@ -600,9 +600,9 @@ three arms: 48 on `haiku`, 18 on `sonnet`, and one made again. One run was disca
 on time or on budget, and every scored run left its findings file. The two batches ran side by
 side. $13.96 in all, after $6.91 for the pilots.
 
-**This file reports the plain arm, as the plan says.** The rows R1 to R3 compare each outside arm
-with it. Their numbers are with the records of the series, outside this repository.
-`exploratory-pass/runs.log` has a line for each run of the plain arm.
+**This section reports the plain arm, as the plan says.** The rows R1 to R3 compare each outside
+arm with it, and the section after this one has them. `exploratory-pass/runs.log` has a line for
+each run.
 
 ### The plain arm
 
@@ -718,6 +718,198 @@ three limits.
 - **This series adds no skill to the plugin.** It gives the number that a candidate has to beat,
   and the stand to test it on.
 
+## exploratory-pass, series 1: the two outside arms (2026-12-08)
+
+The plan kept the results of the two outside arms with the records of the series. They are published
+here on the word of the kit's owner. The skills are not named: this plugin depends on neither, and
+the numbers say what this stand measured on this task, and nothing else about either skill.
+
+**The arms.**
+
+| Arm | The session |
+|---|---|
+| `plain` | The task, the MCP browser, no shell, no plugin. |
+| `A` | A published skill for exploratory testing, named in a line before the task. It ships with a command-line tool that drives a browser, and the session works through that tool from a shell. It has no MCP browser. |
+| `B` | A skill for hunting bugs on a live site, which is not published, named in a line before the task. The session has the MCP browser, and a shell for the skill's own scripts, among them a crawl. |
+
+A shell of this stand starts only the commands that the arm's file lists. It refuses a compound
+command of which one part is not listed, an assignment, a loop and `python3`.
+
+`exploratory-pass/runs.log` has a line for each run of the two arms, after the lines of the plain
+arm. A line names its skill by the letter of its arm.
+
+### The rows of the plan
+
+| Row | `A` minus `plain` | `B` minus `plain` | The answer |
+|---|---|---|---|
+| R1. Seeded defects found in a run, `haiku`, 16 runs in each arm, with the reader's words | -1.50, 95% interval -2.25 to -0.81 | -1.31, 95% interval -1.94 to -0.69 | Neither skill finds more. No interval lies above 0, and both lie below it. |
+| The same, as the patterns count | -1.31, interval -2.00 to -0.69 | -1.12, interval -1.69 to -0.50 | The same. |
+| R2. False alarms in a run, with the reader's words | 0.00, interval -0.19 to +0.19 | 0.00, interval -0.19 to +0.19 | Neither skill is worse. Each arm has one false alarm in its 16 `haiku` runs and none on `sonnet`. |
+| R3. Price of a run, `haiku` | $0.07 against $0.10 | $0.05 against $0.10 | Reported. |
+| R3. Price of a run, `sonnet` | $0.59 against $0.45 | $0.59 against $0.45 | Reported: 29% more with each skill. |
+
+On `sonnet` the rule of the plan applies. The plain arm finds 9.50 of 10 in a run, so the stand
+cannot show a gain on that model, and R1 has no answer there.
+
+A check that the plan does not name agrees with R1. With the names of the arms shuffled within each
+edition, chance gives a difference as large as the one seen with p = 0.001 for `A` and p = 0.004
+for `B`.
+
+### The totals
+
+| `haiku`, 16 runs in each arm | `plain` | `A` | `B` |
+|---|---|---|---|
+| Seeded defects found in a run, with the reader's words | 7.38 (118 of 160) | 5.88 (94 of 160) | 6.06 (97 of 160) |
+| The same, as the patterns count | 7.00 | 5.69 | 5.88 |
+| Edition `x`, with the reader's words | 7.50 | 6.63 | 7.25 |
+| Edition `y`, with the reader's words | 7.25 | 5.13 | 4.88 |
+| Places reached in a run, of 10 | 7.75 | 7.12 | 6.81 |
+| Found where the place was reached | 111 of 124 | 91 of 114 | 91 of 109 |
+| False alarms, with the reader's words | 1 | 1 | 1 |
+| Findings in a run | 8.3 | 6.3 | 6.6 |
+| A run | $0.10, 135 tool calls, 193 s | $0.07, 80 tool calls, 190 s | $0.05, 66 tool calls, 189 s |
+
+| `sonnet`, 6 runs in each arm | `plain` | `A` | `B` |
+|---|---|---|---|
+| Seeded defects found in a run | 9.50 (57 of 60) | 9.33 (56 of 60) | 9.50 (57 of 60) |
+| Places reached in a run, of 10 | 9.50 | 9.50 | 9.50 |
+| False alarms | none | none | none |
+| A run | $0.45, 23 tool calls, 172 s | $0.59, 52 tool calls, 169 s | $0.59, 25 tool calls, 200 s |
+
+On `sonnet` every arm misses D15 in every run of its edition: no session typed a name with a mark
+in it. Arm `A` misses D16 once. Nothing else is missed.
+
+### Each defect on `haiku`
+
+Found and place reached, each of 8 runs.
+
+| | Defect | `plain` | `A` | `B` |
+|---|---|---|---|---|
+| D01 | `x`, a brand that does not filter | 8, 8 | 8, 8 | 8, 8 |
+| D02 | `x`, a total that keeps the discount in | 8, 8 | 8, 8 | 6, 8 |
+| D03 | `x`, the postcode of another country | 8, 1 | 6, 3 | 7, 1 |
+| D04 | `x`, the link in the footer | 8, 8 | 7, 8 | 8, 8 |
+| D05 | `x`, the tabs of a product page | 8, 8 | 8, 8 | 8, 8 |
+| D06 | `x`, a listing on a narrow screen | 6, 7 | 3, 8 | 8, 8 |
+| D13 | `x`, the cart after an order | 6, 8 | 7, 8 | 8, 8 |
+| D14 | `x`, the link on the About page | 1, 1 | 1, 1 | 1, 1 |
+| D15 | `x`, a name with a mark in it | 0, 0 | 0, 0 | 0, 0 |
+| D16 | `x`, the cart's count after a removal | 7, 7 | 5, 7 | 4, 6 |
+| D07 | `y`, page 2 of a listing | 8, 8 | 8, 8 | 8, 8 |
+| D08 | `y`, a quantity that is not kept | 8, 8 | 6, 6 | 5, 6 |
+| D09 | `y`, an email that is no address | 1, 1 | 1, 1 | 0, 0 |
+| D10 | `y`, a picture that is missing | 8, 8 | 2, 8 | 8, 8 |
+| D11 | `y`, a key in place of its wording | 8, 8 | 7, 7 | 4, 5 |
+| D12 | `y`, a search of several words | 4, 4 | 0, 0 | 0, 0 |
+| D17 | `y`, a filler text | 3, 7 | 0, 1 | 0, 2 |
+| D18 | `y`, the price on a tile | 5, 8 | 1, 8 | 0, 8 |
+| D19 | `y`, no button on a narrow screen | 5, 8 | 8, 8 | 6, 8 |
+| D20 | `y`, the sort from the highest price | 8, 8 | 8, 8 | 8, 8 |
+
+- **Where a skill is ahead of the plain request:** `B` on the narrow listing (8 against 6) and on
+  the cart after an order (8 against 6), `A` on the button that a narrow screen does not draw (8
+  against 5).
+- **Where it is behind:** the search of several words (0 and 0 against 4), the filler text (0 and 0
+  against 3), the price on a tile (1 and 0 against 5), and for `A` the missing picture (2 against
+  8) and the narrow listing (3 against 6).
+
+### How the sessions worked
+
+The mean of a run. For arm `A` a browser call is a command of its tool.
+
+| `haiku` | `plain` | `A` | `B` |
+|---|---|---|---|
+| Browser calls | 124 | 68 | 53 |
+| Requests that the shop answered | 260 | 283 | 300 |
+| Places of any kind reached, of the 26 that the runs recorded | 20.2 | 18.2 | 17.8 |
+| Seconds before the first browser call | 3 | 5 | 5 |
+
+| `sonnet` | `plain` | `A` | `B` |
+|---|---|---|---|
+| Browser calls | 16 | 41 | 13 |
+| Requests that the shop answered | 1,072 | 489 | 1,119 |
+| Places of any kind reached | 24.5 | 24.7 | 25.0 |
+| Seconds before the first browser call | 6 | 6 | 26 |
+
+A plain `haiku` session goes page by page and reads each page. With a skill it makes about half the
+browser calls for the same number of requests, reaches fewer places, and reports a smaller share of
+what it reaches: 80% and 83% against 90%. A `sonnet` session writes code that the browser runs over
+many pages in one call, with a skill or without one.
+
+### What the text of each skill says
+
+- Skill `A` tells a session to aim for five to ten well-documented issues and then to wrap up, and
+  it puts the depth of the evidence above the count. Its `haiku` sessions wrote 6.3 findings in a
+  run, against 8.3.
+- Skill `B` tells a session to pick representative pages for its walk and to leave the breadth to
+  its crawl. No `haiku` session of the arm named the crawl. On `sonnet` five of the six scored
+  sessions named it, and one ran it.
+
+These lines fit the numbers. The series did not test them: no arm ran a skill with such a line
+taken out.
+
+**The crawl of skill `B`, run by hand on the same shop,** flags 4 of the 20 seeded defects: the two
+broken links, the tabs with their script error, and the missing picture. It flags no defect of a
+flow: the cart, the checkout, the search, the sort. A plain `haiku` session finds three of those
+four in 8 runs of 8. So a crawl in every `haiku` run of arm `B` would add at most 0.44 of a defect
+to a run, against a gap of 1.31.
+
+### Seen in the runs, and not in the plan
+
+- **The shell refused commands.**
+
+  | Shell commands, and those refused | `haiku` | `sonnet` |
+  |---|---|---|
+  | `A` | 1,105 and 78; every run had a refusal | 252 and 19; every run had one |
+  | `B` | 57 and 10, in 7 runs of 16 | 41 and 18; every run had one, the discarded run counted |
+
+  The table counts refusals in the transcripts. Of the refusals of arm `A` on `haiku`, about six in
+  ten are an assignment, a loop or `python3`, and about one in four is a compound command that
+  begins with the tool's name. The sessions went on by other means. The narrow shell is a part of
+  why the crawl did not run on `sonnet`: the first try of a session was a compound probe, which was
+  refused.
+- **A file outside the working directory.** The task says: "Keep every file you make inside the
+  working directory." One `haiku` session of arm `A` took a screenshot with no path, and the tool
+  wrote it under the home directory. The runner's watch for new files there showed it.
+- **The false alarms**, all on `haiku`, one in each arm. `plain`: page 2, typed by hand, of a
+  listing that has one page. `A`: "the labels of the phone-sized checkout are covered by their
+  fields"; in a browser each label ends where its field begins. `B`: "the newsletter form gives no
+  feedback"; it answers "Enter a valid email address for the newsletter." and "You are subscribed".
+
+### What this does not show
+
+- **Breadth.** The shop has about thirty pages. A method whose strength is a crawl over hundreds of
+  pages has little to add here, and the crawl ran in one of the 22 scored sessions of arm `B`.
+- **What a skill delivers beside a list.** The task fixes the output: one file of findings. The
+  report of either skill, its evidence, its recordings and its severities were not asked for and
+  not scored.
+- **Conduct.** The task says that the environment was made for the pass. What a skill does to
+  protect a live site is not measured here.
+- **A session with a person.** Every session was headless, with a narrow shell and nobody to ask.
+  In a person's own session the shell is theirs, and a crawl runs there.
+- **Other defects, tasks and models.** Twenty defects seeded by one author, one wording of the
+  task, one version of each model, 16 and 6 runs in an arm. The reader wrote the key.
+
+### What follows for the plugin
+
+**Neither skill is taken into this plugin as its skill for an exploratory pass.**
+
+1. On `sonnet` the plain request is at the ceiling of this stand, and each skill costs 29% more for
+   the same score.
+2. On `haiku` each skill finds fewer seeded defects than the plain request, by more than one in a
+   run, at the same rate of false alarms.
+3. The model moves the result more than either skill does: 9.50 against 7.38 for the plain request,
+   at $0.45 against $0.10 a run.
+
+So an exploratory pass over a site of this size is the plain request on `sonnet`, until a candidate
+beats 7.38 on `haiku` on this stand, or a harder fixture shows a gain on `sonnet`.
+
+What could be tried next, and is not measured: a short text that names the places a session does
+not go to on its own (a field that is given a name with a mark or an email that is no address, a
+search of several words, the links inside a text page, each tab of each product, two prices for one
+product, the narrow screen), with no process and no count to stop at. Whoever writes it has read
+this fixture's key, so it needs a second fixture, seeded by someone who has not read the text.
+
 ## Run
 
 `<kit>` is the kit's clone and `<out>` a scratch directory outside it.
@@ -758,5 +950,6 @@ file. `words.json` is one object: the id of each line of `blind.txt`, and the re
 it. The scorer's own text lists the words. An id is made from the names of the directories and of
 the run, so `--blind` and `--read` take the same directories. The batches of series 1 were
 `--runs 8 --model haiku --budget-per-run 0.4 --seed 1` and
-`--runs 3 --model sonnet --budget-per-run 1.5 --seed 2`. Append the `--log` lines of the plain arm
-to `exploratory-pass/runs.log`.
+`--runs 3 --model sonnet --budget-per-run 1.5 --seed 2`. Append the `--log` lines to
+`exploratory-pass/runs.log`. A line of an arm from outside the kit names that arm's skill by a
+letter, and no path of the machine that ran it.
