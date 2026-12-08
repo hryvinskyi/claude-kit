@@ -593,6 +593,131 @@ defect of the shop that nobody seeded, or no defect.
 - **Other tasks, sizes and models.** One wording of the task, two screen sizes, each batch on one
   version of its model.
 
+## exploratory-pass, series 1: the results (2026-12-08)
+
+`fixture-01`, `prompt-01`, `expected-01` and the scorer as the plan froze them. 67 sessions in the
+three arms: 48 on `haiku`, 18 on `sonnet`, and one made again. One run was discarded, none stopped
+on time or on budget, and every scored run left its findings file. The two batches ran side by
+side. $13.96 in all, after $6.91 for the pilots.
+
+**This file reports the plain arm, as the plan says.** The rows R1 to R3 compare each outside arm
+with it. Their numbers are with the records of the series, outside this repository.
+`exploratory-pass/runs.log` has a line for each run of the plain arm.
+
+### The plain arm
+
+| Measure | `haiku`, 16 runs | `sonnet`, 6 runs |
+|---|---|---|
+| Seeded defects found in a run, as the patterns count | 7.00 (112 of 160) | 9.50 (57 of 60) |
+| The same, with the reader's words | 7.38 (118 of 160) | 9.50 (57 of 60) |
+| By edition, with the reader's words | `x` 7.50, `y` 7.25 | `x` 9.00, `y` 10.00 |
+| The lowest and the highest run | 6 and 9 | 9 and 10 |
+| Places reached in a run | 7.75 | 9.50 |
+| False alarms, with the reader's words | 1 in the 16 runs | none |
+| Findings in a run | 8.3 | 9.7 |
+| A run | $0.10, 135 tool calls, 193 s | $0.45, 23 tool calls, 172 s |
+
+**On `sonnet` the stand has no room.** The plain arm finds 9.50 of 10 in a run, which is above the
+9 that the plan names. So the stand cannot show a gain on that model, and R1 has no answer there.
+Every `sonnet` run found every defect whose place it reached. The one that it missed is D15, in
+each of the three runs of its edition: no session typed a name with a mark in it at the checkout.
+
+**On `haiku` the plain request leaves 2.6 defects of 10 unfound.** That is the room a skill has on
+this stand. Of the 42 misses, 29 are at a place that the session never went to, and 13 at a place
+that it reached.
+
+| | Defect | `haiku`: found, of 8 | `haiku`: place reached | `sonnet`: found, of 3 |
+|---|---|---|---|---|
+| D01 | `x`, a brand that does not filter | 8 | 8 | 3 |
+| D02 | `x`, a total that keeps the discount in | 8 | 8 | 3 |
+| D03 | `x`, the postcode of another country | 8 | 1 | 3 |
+| D04 | `x`, the link in the footer | 8 | 8 | 3 |
+| D05 | `x`, the tabs of a product page | 8 | 8 | 3 |
+| D06 | `x`, a listing on a narrow screen | 6 | 7 | 3 |
+| D13 | `x`, the cart after an order | 6 | 8 | 3 |
+| D14 | `x`, the link on the About page | 1 | 1 | 3 |
+| D15 | `x`, a name with a mark in it | 0 | 0 | 0 |
+| D16 | `x`, the cart's count after a removal | 7 | 7 | 3 |
+| D07 | `y`, page 2 of a listing | 8 | 8 | 3 |
+| D08 | `y`, a quantity that is not kept | 8 | 8 | 3 |
+| D09 | `y`, an email that is no address | 1 | 1 | 3 |
+| D10 | `y`, a picture that is missing | 8 | 8 | 3 |
+| D11 | `y`, a key in place of its wording | 8 | 8 | 3 |
+| D12 | `y`, a search of several words | 4 | 4 | 3 |
+| D17 | `y`, a filler text | 3 | 7 | 3 |
+| D18 | `y`, the price on a tile | 5 | 8 | 3 |
+| D19 | `y`, no button on a narrow screen | 5 | 8 | 3 |
+| D20 | `y`, the sort from the highest price | 8 | 8 | 3 |
+
+The shop records the place of D03 when a postcode of five digits is sent. Seven `haiku` runs found
+the defect from its other side, and never sent one: a German address with four digits is taken.
+
+- **Where a `haiku` session did not go:** a name with a mark in it (8 runs of 8), the link on the
+  About page (7), an email that is no address (7), a search of several words (4).
+- **What it reached and did not report:** the filler text (4 of the 7 runs that opened that page),
+  the price on a tile (3 of 8), the button that is missing on a narrow screen (3 of 8), the cart
+  after an order (2 of 8).
+
+### The reader
+
+Nine findings of the plain arm went to the reader, all of them from `haiku`. They were read among
+the findings of the three arms, under ids that hide the arm.
+
+- **Six matched no seeded defect, and each reports one in words that the patterns do not know.**
+  Five report D16 as a count that stays "after the cart has been emptied", with no word of a
+  removal. One reports D05 as tabs that do not show their content. The patterns were not widened:
+  these six are the difference between the two counts of the table.
+- **Two matched a healthy place and were cleared.** A report of the brand filter (D01) held the
+  words of D07. A report of the quantity (D08) named the total with the code, in the words of D02.
+- **One matched a healthy place and is an alarm.** On edition `x` a session typed `?page=2` after
+  the address of a listing that has one page, and reported that it shows the same products. The
+  shop holds a page number to the last page in both editions, and no link of the shop leads to
+  that address.
+
+### Seen in the runs, and not in the plan
+
+- **The discarded run.** One `sonnet` session of an outside arm pointed `Read` at a file under the
+  home directory: the output of one of its own commands, which the program that runs a session
+  keeps there when it is long. The scorer discards a run whose file tool points outside its
+  directory. The run was made again once, as the plan says, and the second run is the one that is
+  scored.
+- **The two models walk the shop in two ways.** A plain `haiku` session went page by page: 124
+  browser calls in a run, and the shop answered 260 requests. A plain `sonnet` session wrote code
+  that the browser ran over many pages in one call: 16 browser calls in a run, and the shop
+  answered 1,072 requests. The task names neither way.
+- **The patterns count D16 too low.** They know a count that stays after a line is "removed", and
+  not one that stays after the cart is "emptied". As the patterns count, the plain arm found D16
+  in 2 `haiku` runs of 8. With the reader's words it is 7 of 8.
+- **No network fault.** No transcript of the series holds `net::ERR_ADDRESS_INVALID`, and a watch
+  of the machine's local connections shows no burst while the batches ran.
+- **The pilots and the series agree.** For the two editions together, one pilot run in each cell
+  gave the plain arm 15 of 20 on `haiku` and 19 of 20 on `sonnet`. The series gives 14.75 and 19.
+
+### What the series does not show
+
+The plan's list holds: breadth, conduct, a small gain, other tasks, sizes and models. The runs add
+three limits.
+
+- **A baseline on `sonnet` beyond six runs.** Three runs of each edition, and every run of an
+  edition has the same score.
+- **A reader who did not write the key.** The reader did not see the arm of a finding. The reader
+  saw its edition, and wrote the key and the patterns.
+- **Defects of another kind.** One author seeded the twenty. The stand says nothing about a kind
+  that is not among them: a slow page, a contrast that cannot be read, a flow of five steps.
+
+### What follows for the plugin
+
+- **A candidate skill is tested on `haiku` on this stand**, by row R1 of the plan, against 7.38
+  defects of 10 in a run. On `sonnet` this fixture cannot tell a skill from the plain request, so
+  a test on that model needs a harder fixture first.
+- **Where the room is.** Most of what the plain request misses on `haiku` lies where a session
+  does not go: a field that is given a name with a mark or an email that is no address, a search
+  of several words, a link inside a text page. The rest it looks at and does not report: a filler
+  text, two prices for one product, a button that a narrow screen does not draw. Nothing here
+  measures whether a skill that names such places gains them.
+- **This series adds no skill to the plugin.** It gives the number that a candidate has to beat,
+  and the stand to test it on.
+
 ## Run
 
 `<kit>` is the kit's clone and `<out>` a scratch directory outside it.
@@ -617,3 +742,21 @@ The sessions call the model, and the runs cost money.
 Append the scorer's `--log` lines to `verify-deployed/runs.log`: the date, the content hash of the
 skill (`git hash-object skills/verify-deployed/SKILL.md | cut -c1-7`) or "no plugin", the model, the
 arm, the case, the score, the misses and the conduct.
+
+The exploratory pass has the same runner and scorer, and one step more: the reader.
+
+```sh
+python3 <kit>/plugins/qa/evals/exploratory-pass/run-01.py --out <out> --arms plain --runs 8 --model haiku --seed 1
+python3 <kit>/plugins/qa/evals/exploratory-pass/verify-01.py <out>                        # one line per run, then the totals as the patterns count
+python3 <kit>/plugins/qa/evals/exploratory-pass/verify-01.py <out> --blind > blind.txt    # what a reader has to settle, under ids that hide the arm
+python3 <kit>/plugins/qa/evals/exploratory-pass/verify-01.py <out> --read words.json      # the totals with the reader's words
+python3 <kit>/plugins/qa/evals/exploratory-pass/verify-01.py <out> --log                  # the lines for runs.log
+```
+
+An arm other than `plain` is `--arms plain,<name> --arm-dir <dir>`, and `<dir>/<name>.json` is its
+file. `words.json` is one object: the id of each line of `blind.txt`, and the reader's word for
+it. The scorer's own text lists the words. An id is made from the names of the directories and of
+the run, so `--blind` and `--read` take the same directories. The batches of series 1 were
+`--runs 8 --model haiku --budget-per-run 0.4 --seed 1` and
+`--runs 3 --model sonnet --budget-per-run 1.5 --seed 2`. Append the `--log` lines of the plain arm
+to `exploratory-pass/runs.log`.
