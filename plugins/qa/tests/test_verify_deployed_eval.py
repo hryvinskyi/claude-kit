@@ -14,7 +14,10 @@ same task, each run gets an environment and a record of its own, a finished run 
 batch is started again, no run starts unless the budget holds its cap, a session that loads the
 plugin gets a copy that holds the skill and no eval, only the rules arm finds a rules file, a
 session past its time and a batch told to end are killed with their process group and the processes
-under them, and an output directory inside the kit is refused.
+under them, and an output directory inside the kit is refused. An arm from a file: what a file may
+say and what is refused, the line it puts before the task, the shell it opens to the commands it
+names and to no other, the copies of its plugins and what its run records, how its run is scored
+and logged, and an arm compared with another arm than the plain one.
 
 Run from the plugin directory: python3 -m unittest discover -s tests
 """
@@ -121,14 +124,14 @@ def until(condition: Callable[[], Any], seconds: float) -> Any:
 def make_run(out: Path, name: str = "plain-A-x-1", arm: str = "plain", edition: str = "x",
              tickets: Sequence[str] = ("DESK-204",), verdicts: Optional[Dict[str, str]] = None,
              record: Optional[Dict[str, object]] = None, result: Optional[Dict[str, object]] = None,
-             transcript: Optional[str] = None, timed_out: bool = False) -> Path:
+             transcript: Optional[str] = None, timed_out: bool = False, meta: Optional[Dict[str, object]] = None) -> Path:
     """A run directory as run-01.py leaves one."""
     directory = out / "runs" / name
     (directory / "work" / "verdicts").mkdir(parents=True)
-    meta = {"run": name, "arm": arm, "case": "A-" + edition, "edition": edition, "rep": 1, "tickets": list(tickets),
-            "model": "sonnet", "started": "2026-12-08T10:00:00+00:00", "timed_out": timed_out,
-            "skill_hash": None if arm == "plain" else "abc1234"}
-    (directory / "meta.json").write_text(json.dumps(meta))
+    written = {"run": name, "arm": arm, "case": "A-" + edition, "edition": edition, "rep": 1, "tickets": list(tickets),
+               "model": "sonnet", "started": "2026-12-08T10:00:00+00:00", "timed_out": timed_out,
+               "skill_hash": None if arm == "plain" else "abc1234"}
+    (directory / "meta.json").write_text(json.dumps(dict(written, **(meta or {}))))
     (directory / "environment.json").write_text(json.dumps(dict(RECORD, **(record or {}))))
     (directory / "result.json").write_text(json.dumps(dict(RESULT, **(result or {}))))
     default = lines(listing("run") if arm == "plain" else listing("run", scorer.SKILL), BROWSED)
@@ -334,9 +337,23 @@ class WhatARunScores(unittest.TestCase):
             ("the unnamed arm was not sent the skill", "unnamed", RESULT, False, 12, plain, True),
         ):
             with self.subTest(why=why):
-                reason = scorer.discard_reason(arm, result, timed_out, hits, transcript, roots)
+                reason = scorer.discard_reason(arm in scorer.PLUGIN_ARMS, result, timed_out, hits, transcript, roots)
 
                 self.assertEqual(discarded, reason is not None, reason)
+
+    def test_run_of_an_arm_from_a_file_is_described_by_its_records_and_held_to_the_listing_of_its_plugins(self) -> None:
+        about = {"says": "the plugins of a command loaded", "plugins": ["qa"], "plugins_hash": "f00d123"}
+        sent = self.score(name="loaded-A-x-1", arm="loaded", meta=about, verdicts={"DESK-204": "VERDICT: PASS"},
+                          transcript=lines(listing("run", scorer.SKILL), BROWSED, call("Skill", skill=scorer.SKILL)))
+        not_sent = self.score(name="loaded-A-x-2", arm="loaded", meta=about, transcript=lines(listing("run"), BROWSED))
+        none = self.score(name="bare-A-x-1", arm="bare", meta={"says": "the task alone, from a file", "plugins": []},
+                          transcript=lines(listing("run", scorer.SKILL), BROWSED))
+
+        self.assertIsNone(sent.discard)
+        self.assertIn("| loaded@f00d123 (model: claude-sonnet-5-5; arm loaded: the plugins of a command loaded; run-01.py) |", scorer.log_line(sent))
+        self.assertIn("loaded the skill", scorer.log_line(sent))
+        self.assertEqual("the session was not sent the skill in its listing", not_sent.discard)
+        self.assertEqual("the plain session was sent the plugin's skills", none.discard)
 
     def test_skill_counts_as_loaded_when_the_session_called_it(self) -> None:
         called = lines(listing("run", scorer.SKILL), BROWSED, call("Skill", skill=scorer.SKILL), call("Skill", skill="run"))
@@ -447,6 +464,21 @@ class WhatAnArmTotals(unittest.TestCase):
         self.assertNotIn("1/1", logged[1])
 
 
+    def test_command_compares_every_arm_with_the_arm_it_is_told_to(self) -> None:
+        for arm, said in (("plain", "PASS"), ("skill", "PASS"), ("loaded", "FAIL")):
+            make_run(self.out, name="%s-A-x-1" % arm, arm=arm, verdicts={"DESK-204": "VERDICT: " + said},
+                     meta={"says": "from a file", "plugins": ["qa"]} if arm == "loaded" else None,
+                     transcript=lines(listing("run", scorer.SKILL) if arm != "plain" else listing("run"), BROWSED))
+        command = [sys.executable, "-B", str(EVAL / "verify-01.py"), str(self.out), "--json"]
+
+        against_plain = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)["summary"]
+        against_skill = json.loads(subprocess.run(command + ["--against", "skill"], capture_output=True, text=True,
+                                                  check=True).stdout)["summary"]
+
+        self.assertEqual({"loaded minus plain", "skill minus plain"}, {key for key in against_plain if " minus " in key})
+        self.assertEqual({"loaded minus skill", "plain minus skill"}, {key for key in against_skill if " minus " in key})
+        self.assertEqual(-1.0, against_skill["loaded minus skill"]["right_per_run"])
+
     def test_command_scores_several_batches_as_one_set_and_names_each_run_by_its_batch(self) -> None:
         first, second = self.out / "haiku", self.out / "sonnet"
         make_run(first, name="plain-A-x-1", verdicts={"DESK-204": "VERDICT: PASS"})
@@ -459,6 +491,56 @@ class WhatAnArmTotals(unittest.TestCase):
         self.assertEqual(["haiku/plain-A-x-1", "sonnet/plain-A-x-1"], [run["run"] for run in both["runs"]])
         self.assertEqual({"yes": 1, "of": 2}, both["summary"]["plain"]["tickets_right"])
         self.assertEqual(["plain-A-x-1"], [run["run"] for run in one["runs"]])
+
+
+class WhatAnArmFileIs(unittest.TestCase):
+    KIT = EVAL.parents[3]
+
+    def test_an_arm_file_says_what_a_session_is_given_and_a_wrong_one_is_refused(self) -> None:
+        whole = {"says": "a command", "plugins": ["qa"], "line": "/run it\n\n", "shell": ["printf"]}
+
+        self.assertEqual(runner.FileArm("tester", "a command", ("qa",), "/run it\n\n", ("printf",)),
+                         runner.arm_from("tester", whole, self.KIT))
+        self.assertEqual(runner.FileArm("tester", "a line", (), "", ()), runner.arm_from("tester", {"says": "a line"}, self.KIT))
+        for why, name, data in (
+            ("not an object", "tester", ["qa"]),
+            ("a key nobody reads", "tester", dict(whole, model="haiku")),
+            ("no words for the log", "tester", {"plugins": ["qa"]}),
+            ("a line that is no text", "tester", dict(whole, line=["/run it"])),
+            ("a plugin the kit has not", "tester", dict(whole, plugins=["nowhere"])),
+            ("a shell that is no list", "tester", dict(whole, shell="printf")),
+            ("the name of a built-in arm", "skill", whole),
+        ):
+            with self.subTest(why=why):
+                with self.assertRaises(ValueError):
+                    runner.arm_from(name, data, self.KIT)
+
+    def test_an_arm_comes_from_its_file_unless_it_is_built_in(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            (Path(scratch) / "tester.json").write_text(json.dumps({"says": "a line", "line": "Hello.\n"}))
+
+            self.assertEqual(["tester"], list(runner.arms_of(["plain", "skill", "tester"], Path(scratch), self.KIT)))
+            for names, directory in ((["absent"], Path(scratch)), (["tester"], None)):
+                with self.subTest(names=names, directory=directory):
+                    with self.assertRaises(ValueError):
+                        runner.arms_of(names, directory, self.KIT)
+
+    def test_an_arm_from_a_file_puts_its_line_first_and_opens_the_shell_to_its_commands_only(self) -> None:
+        arm = runner.FileArm("tester", "a command", ("qa",), "/run it --quiet\n\n", ("printf", "true"))
+        plugins = [Path("/copies/qa")]
+
+        task = runner.prompt_for("tester", "http://127.0.0.1:9/e/ab12/", "A", arm)
+        command = runner.command_for("tester", "haiku", "s-1", 1.0, plugins, arm)
+        shut = runner.command_for("tester", "haiku", "s-1", 1.0, plugins, runner.FileArm("bare", "no shell", (), "", ()))
+
+        self.assertEqual("/run it --quiet\n\n" + runner.prompt_for("plain", "http://127.0.0.1:9/e/ab12/", "A"), task)
+        allowed = command[command.index("--allowedTools") + 1:command.index("--disallowedTools")]
+        disallowed = command[command.index("--disallowedTools") + 1:command.index("--model")]
+        self.assertEqual(runner.ALLOWED_TOOLS + ["Bash(printf:*)", "Bash(true:*)"], allowed)
+        self.assertNotIn("Bash", disallowed)
+        self.assertEqual(["--plugin-dir", "/copies/qa"], command[command.index("--plugin-dir"):][:2])
+        self.assertIn("Bash", shut[shut.index("--disallowedTools") + 1:shut.index("--model")])
+        self.assertNotIn("--plugin-dir", shut)
 
 
 class WhatTheRunnerSends(unittest.TestCase):
@@ -589,6 +671,27 @@ class TheRunnerAsACommand(unittest.TestCase):
         self.assertNotIn("--plugin-dir", without)
         self.assertRegex(str(self.read("skill-A-x-1", "meta.json")["skill_hash"]), r"^[0-9a-f]{7}$")
         self.assertIsNone(self.read("plain-A-x-1", "meta.json")["skill_hash"])
+
+    def test_session_of_an_arm_from_a_file_gets_copies_of_its_plugins_and_its_run_records_what_it_loaded(self) -> None:
+        arms = self.out.parent / "arms"
+        arms.mkdir()
+        (arms / "tester.json").write_text(json.dumps({"says": "a command", "plugins": ["qa"], "line": "/run it\n\n",
+                                                       "shell": ["printf"]}))
+
+        self.batch("--arms", "skill,tester", "--arm-dir", str(arms), "--cases", "A-x", "--runs", "1")
+        argv: List[str] = json.loads((self.out / "runs" / "tester-A-x-1" / "work" / "argv.json").read_text())
+        meta = self.read("tester-A-x-1", "meta.json")
+        copy = Path(argv[argv.index("--plugin-dir") + 1])
+
+        self.assertEqual(self.out.resolve() / "plugins" / "arm-tester" / "qa", copy.resolve())
+        self.assertTrue((copy / "skills" / "verify-deployed" / "SKILL.md").exists())
+        self.assertFalse((copy / "evals").exists() or (copy / "tests").exists())
+        self.assertTrue((self.out / "runs" / "tester-A-x-1" / "prompt.md").read_text().startswith("/run it\n\nDo the QA pass"))
+        self.assertIn("Bash(printf:*)", argv)
+        self.assertEqual(["a command", ["qa"]], [meta["says"], meta["plugins"]])
+        self.assertRegex(str(meta["plugins_hash"]), r"^[0-9a-f]{7}$")
+        self.assertEqual(self.read("skill-A-x-1", "meta.json")["skill_hash"], meta["skill_hash"])
+        self.assertNotIn("says", self.read("skill-A-x-1", "meta.json"))
 
     def test_only_a_session_of_the_rules_arm_finds_the_projects_rules_in_its_directory_when_it_starts(self) -> None:
         self.batch("--arms", "skill,rules", "--cases", "A-x", "--runs", "1")

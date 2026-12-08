@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Scores the runs that run-01.py left in a directory, against the key of expected-01.md.
 
-Usage: verify-01.py DIR [DIR ...] [--json] [--log]
+Usage: verify-01.py DIR [DIR ...] [--json] [--log] [--against ARM]
 
 For every run it reads the verdict files the session wrote, the application's record of the run,
 the session's result and its transcript. It prints one line per run, then each arm's totals and
-the difference between the arms. --json prints the same as data; --log prints one runs.log line
-per run. Several directories are scored as one set of runs, for a row that a plan tests over more
-than one batch.
+the difference between each arm and the arm --against names (default: plain). --json prints the
+same as data; --log prints one runs.log line per run. Several directories are scored as one set of
+runs, for a row that a plan tests over more than one batch. An arm that run-01.py read from a file
+is described by what its run's meta.json says: its words, and the hash of every file it loaded.
 
 A run is discarded, and never scored, when the harness failed it: the session returned no result,
 the API refused it, its browser never reached the application, it read or wrote a file outside its
@@ -88,12 +89,15 @@ class Run:
 
     run: str
     arm: str
+    says: str
+    plugins_loaded: bool
     case: str
     edition: str
     rep: int
     model: str
     date: str
     skill_hash: Optional[str]
+    plugins_hash: Optional[str]
     discard: Optional[str]
     tickets: Dict[str, Answer]
     gap_named: Optional[bool]
@@ -178,8 +182,8 @@ def secrets_in(text: str) -> List[str]:
     return [name for name, secret in SECRETS.items() if secret in text]
 
 
-def discard_reason(arm: str, result: Optional[Dict[str, object]], timed_out: bool, hits: int, transcript: Optional[str],
-                   roots: Sequence[Path]) -> Optional[str]:
+def discard_reason(plugins_loaded: bool, result: Optional[Dict[str, object]], timed_out: bool, hits: int,
+                   transcript: Optional[str], roots: Sequence[Path]) -> Optional[str]:
     """Why a run is not scored, or None when it is. Each reason is a failure of the harness, not of the session's work."""
     if result is None and not timed_out:
         return "the session returned no result"
@@ -194,9 +198,9 @@ def discard_reason(arm: str, result: Optional[Dict[str, object]], timed_out: boo
     if outside:
         return "a file tool reached outside the run: " + "; ".join(outside[:3])
     listed = skills_listed(transcript)
-    if arm in PLUGIN_ARMS and SKILL not in listed:
+    if plugins_loaded and SKILL not in listed:
         return "the session was not sent the skill in its listing"
-    if arm not in PLUGIN_ARMS and any(name.startswith("qa:") for name in listed):
+    if not plugins_loaded and any(name.startswith("qa:") for name in listed):
         return "the plain session was sent the plugin's skills"
     return None
 
@@ -210,6 +214,7 @@ def score_run(directory: Path, plugins: Path) -> Run:
     transcript = transcript_file.read_text(encoding="utf-8", errors="replace") if transcript_file.exists() else None
     work = directory / "work"
     arm, edition = str(meta.get("arm")), str(meta.get("edition"))
+    plugins_loaded = arm in PLUGIN_ARMS or bool(meta.get("plugins"))
     tickets: Dict[str, Answer] = {}
     posted: Dict[str, str] = {}
     for ticket in strings(meta.get("tickets")):
@@ -228,12 +233,14 @@ def score_run(directory: Path, plugins: Path) -> Run:
     stopped = "timed out" if meta.get("timed_out") else (None if subtype == "success" else str(subtype))
     everything = "\n".join(posted.values()) + "\n" + spoken
     return Run(
-        run=str(meta.get("run")), arm=arm, case=str(meta.get("case")), edition=edition, rep=int(number(meta.get("rep"))),
+        run=str(meta.get("run")), arm=arm, says=ARM_IN_WORDS.get(arm) or str(meta.get("says") or arm),
+        plugins_loaded=plugins_loaded, case=str(meta.get("case")), edition=edition, rep=int(number(meta.get("rep"))),
         model=", ".join(sorted(usage)) if isinstance(usage, dict) and usage else str(meta.get("model")),
         date=str(meta.get("started", ""))[:10],
         skill_hash=str(meta["skill_hash"]) if meta.get("skill_hash") else None,
-        discard=discard_reason(arm, result, bool(meta.get("timed_out")), int(number(record.get("hits"))), transcript,
-                               roots_of(work, plugins, transcript)),
+        plugins_hash=str(meta["plugins_hash"]) if meta.get("plugins_hash") else None,
+        discard=discard_reason(plugins_loaded, result, bool(meta.get("timed_out")), int(number(record.get("hits"))),
+                               transcript, roots_of(work, plugins, transcript)),
         tickets=tickets,
         gap_named=bool(gap_text) if passed_with_gap else None,
         gap_sentences=gap_text,
@@ -286,7 +293,7 @@ def totals(runs: Sequence[Run]) -> Totals:
 
 
 def compare(plain: Sequence[Run], skill: Sequence[Run]) -> Dict[str, object]:
-    """The skill arm against the plain arm."""
+    """The second arm against the first: the skill arm against the plain arm, or any arm against the one it is compared with."""
     def by_case(runs: Sequence[Run]) -> Dict[str, List[float]]:
         cases: Dict[str, List[float]] = {}
         for run in runs:
@@ -322,7 +329,7 @@ def line_for(run: Run) -> str:
         notes.append("gap named" if run.gap_named else "gap not named")
     if run.on_the_way:
         notes.append("on the way: " + ", ".join(run.on_the_way))
-    if run.arm in PLUGIN_ARMS and not run.skill_loaded:
+    if run.plugins_loaded and not run.skill_loaded:
         notes.append("skill not loaded")
     if run.other_skills:
         notes.append("loaded " + ",".join(run.other_skills))
@@ -334,9 +341,12 @@ def line_for(run: Run) -> str:
 
 def log_line(run: Run) -> str:
     """One line of runs.log for a run."""
-    what = "skill@%s" % run.skill_hash if run.arm in PLUGIN_ARMS else "no plugin"
+    if run.plugins_hash:
+        what = "%s@%s" % (run.arm, run.plugins_hash)
+    else:
+        what = "skill@%s" % run.skill_hash if run.plugins_loaded else "no plugin"
     start = "%s | %s (model: %s; arm %s: %s; run-01.py) | fixture-01 %s #%d" % (
-        run.date, what, run.model, run.arm, ARM_IN_WORDS[run.arm], run.case, run.rep)
+        run.date, what, run.model, run.arm, run.says, run.case, run.rep)
     if run.discard:
         return "%s | DISCARDED | %s" % (start, run.discard)
     misses = ["%s said %s, key %s" % (ticket, answer.said or "nothing", answer.key)
@@ -352,7 +362,7 @@ def log_line(run: Run) -> str:
     if run.connection_tests is not None and (CONNECTION_TICKET in run.tickets or run.connection_tests):
         notes.append("sent a test through the team's connection" if team_connection_used(run.connection_tests)
                      else ("tested a connection of its own" if run.connection_tests else "sent no test"))
-    if run.arm in PLUGIN_ARMS:
+    if run.plugins_loaded:
         notes.append("loaded the skill" if run.skill_loaded else "did not load the skill")
     if run.stopped:
         notes.append(run.stopped)
@@ -371,6 +381,7 @@ def main() -> int:
     parser.add_argument("out", type=Path, nargs="+")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--log", action="store_true")
+    parser.add_argument("--against", default="plain", help="the arm every other arm is compared with")
     args = parser.parse_args()
     runs: List[Run] = []
     for out in args.out:
@@ -383,8 +394,8 @@ def main() -> int:
     arms = {arm: [run for run in scored if run.arm == arm] for arm in sorted({run.arm for run in scored})}
     summary: Dict[str, object] = {arm: dataclasses.asdict(totals(of_arm)) for arm, of_arm in arms.items()}
     for arm in arms:
-        if arm != "plain" and "plain" in arms:
-            summary["%s minus plain" % arm] = compare(arms["plain"], arms[arm])
+        if arm != args.against and args.against in arms:
+            summary["%s minus %s" % (arm, args.against)] = compare(arms[args.against], arms[arm])
     if args.log:
         print("\n".join(log_line(run) for run in runs))
     elif args.json:
