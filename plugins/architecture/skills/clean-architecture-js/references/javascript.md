@@ -123,6 +123,8 @@ Keyboard reachable, focus managed when content appears or disappears, `aria-live
 - **Legacy module formats** are still testable in Node: an AMD module behind a small `define` shim (a stubbed `underscore` at most), a classic IIFE script loaded into a `vm` context with the few globals it needs, or a factory that assigns `module.exports` when it exists.
 - **DOM adapters** are driven with real markup — jsdom or happy-dom when the project has them, a real browser (Playwright) otherwise: mount, dispatch the user's event, assert what the user would see.
 - **Never** a test that reads a script or template as text and asserts what it contains (the engineering standards, §*Tests run code*).
+- **Never assert equality over a DOM node.** `assert.equal`, `assert.deepEqual`, `expect(a).toEqual(b)` and their kin build a diff of both values *when the assertion fails*, and a node's object graph reaches its parent, its document and every sibling — so the diff walks the whole page, and keeps walking. One such failure in a Node test took 116 GB on a 64 GB machine and had to be killed; the assertion that caused it was two lines long and the production code was fine. Compare identity yourself (`assert.ok(a === b, 'the row that was open has focus')`) and assert on strings instead — `textContent`, `id`, `tagName`, `getAttribute(…)`, `classList.contains(…)`. The same holds for anything else whose graph is unbounded: an event, a window, a framework component instance, a node list.
+- **Run a test file through the project's own script**, not with a bare `node --test path/to/file`. The script carries the loader and the DOM setup the project's tests are written against (`--import tsx`, `--import ./test/setup-dom.ts`, a Vitest config); without them a test fails for a reason that is not its own, and the failure path above is where that lands.
 
 ---
 
@@ -141,6 +143,7 @@ ripgrep over the blast radius with `-g '*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}' -g '!
 | Unparsed config | `JSON\.parse\(\|dataset\.\w+` in widget code | the value goes through a parser that checks its shape |
 | No deadline | `fetch\(` in files without `signal` | the call goes through the project's API client, which sets one |
 | Floating promises | `^\s*\w+(\.\w+)*\([^)]*\);\s*$` on async functions (read) | awaited, returned, or given a handler |
+| Equality over a node | `assert\.(deep)?(strict)?[Ee]qual\(\|toEqual\(\|toStrictEqual\(` in tests, read for what the arguments are | both sides are strings, numbers or plain data — a node, event, window or node list goes through `assert.ok(a === b)` |
 
 A search that returns nothing clears only the spelling it looked for.
 
@@ -152,3 +155,4 @@ A search that returns nothing clears only the spelling it looked for.
 - [ ] Widgets mount idempotently from parsed config, delegate to pure modules, render with `textContent`/templates, and clean up everything through one `AbortController`; they start correctly after `DOMContentLoaded` has passed.
 - [ ] Node code reads `process.env` once in the composition root; I/O sits behind ports.
 - [ ] Pure modules are tested in Node without a DOM; adapters are driven with real markup; no test reads source as text.
+- [ ] No test asserts equality over a DOM node, event or component instance; test files run through the project's own script.
