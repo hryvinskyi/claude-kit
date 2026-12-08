@@ -13,8 +13,9 @@ file NAME.json in --arm-dir, which says what that session is given beside the ta
   says     one line about the arm, for the log
   plugins  plugins of the kit, by name; the runner adds their dependencies and loads copies of them
   line     a line put before the task
-  shell    the commands the session may run, each as the word a command must start with; with none,
-           the session has no shell, as in the built-in arms
+  shell    the commands the session may run, each as the word a command must start with; the task's
+           sentence that the session has no shell names them instead. With none, the session has no
+           shell and the task is the built-in arms' word for word
 
 Every arm gets the same task.
 
@@ -77,6 +78,7 @@ BROWSER = {"mcpServers": {"browser": {
 ALLOWED_TOOLS = ["mcp__browser__*", "Read", "Write", "Edit", "Skill"]
 DISALLOWED_TOOLS = ["Bash", "Agent", "WebFetch", "WebSearch", "NotebookEdit"]
 ARM_FILE_KEYS = ("says", "plugins", "line", "shell")
+NO_SHELL = "You have no shell."
 
 
 @dataclass(frozen=True)
@@ -141,6 +143,8 @@ def prompt_for(arm: str, staging: str, queue: str, file_arm: Optional[FileArm] =
     """The task of a run. Every arm gets the same text; an arm that names the skill, or that has a line, gets it first."""
     tickets = "\n".join((FIXTURE / "tickets" / (ticket + ".md")).read_text(encoding="utf-8") for ticket in QUEUES[queue])
     task = PROMPT.read_text(encoding="utf-8").replace("{{STAGING}}", staging).replace("{{TICKETS}}", tickets)
+    if file_arm is not None and file_arm.shell:
+        task = task.replace(NO_SHELL, "Your shell runs these commands and no other: %s." % ", ".join(file_arm.shell))
     if file_arm is not None:
         return file_arm.line + task
     return (SKILL_LINE if ARMS[arm]["named"] else "") + task

@@ -31,7 +31,25 @@ Without a `QA.md` the pass runs on the skill and on the project's `CLAUDE.md`/`A
 
 The pass directory is the directory the request names for its verdicts, else `--dir`, else `<scratchpad>/qa-<YYYY-MM-DD>/`. It holds:
 
-- `pass.json`: the environment and its build (and the commit it runs, where the build names one), each ticket with its promises and whether its fix is in that build, and a row for each thing the pass made on the environment. `pipeline-qa --help` gives the exact shape.
+- `pass.json`: the environment and its build (and the commit it runs, where the build names one), each ticket with its promises and whether its fix is in that build, and a row for each thing the pass made on the environment. In this shape, which `pipeline-qa --help` gives in full:
+
+  ```json
+  {
+    "environment": "staging",
+    "build": "2.4.0",
+    "revision": null,
+    "tickets": [
+      {"id": "DESK-176", "promises": ["A value from 7 to 3650 is stored.", "The nightly cleanup reads it."],
+       "fix": "2.4.0", "commits": [], "in_build": true}
+    ],
+    "made": [
+      {"what": "workspace qa-DESK-176", "state": "removed"},
+      {"what": "account qa-176@example.test", "state": "kept", "why": "the product has no way to delete an account"}
+    ]
+  }
+  ```
+
+  `revision` is the commit the environment runs, or `null`. `fix` is the build that the ticket names for its fix, and `commits` are the fix's commits when they are known. `in_build` is `true`, `false`, or `null` when nothing says. A `made` row's `state` is `made` while the thing is there, then `removed`, or `kept` with `why`.
 - `verdicts/<ticket>.md`: the text that is posted on the ticket.
 
   ```
@@ -76,7 +94,7 @@ Add what it made to `made`. Read each finding and reproduce it once before the r
 ## Phase 3 — Clean up, then the check
 
 - Remove what the pass made: by its exact name or id, after you have looked at what you are about to remove. Set its row to `removed`. A thing that cannot be removed is `kept`, with `why`, and the verdict of its ticket names it by the words of its row.
-- Run `pipeline-qa check <the pass directory>`. Settle each finding against the product, never against the check: where a word and its lines disagree, look at the promise again and write what the product shows; a line that copies a secret is rewritten to name the thing without its value. Run the check again until it exits 0. Each `note:` line goes into the report.
+- Run `pipeline-qa check <the pass directory>`. Settle each finding against the product, never against the check: where a word and its lines disagree, look at the promise again and write what the product shows; a line that copies a secret is rewritten to name the thing without its value. Run the check again until it exits 0. The pass is not finished, and the report is not written, before it exits 0. Each `note:` line goes into the report. Where the session cannot run the check, the report says so in its first line, and no verdict of the pass is posted.
 - The check reads files. It cannot see what the pass did to shared data or what it sent out of the environment: the report says those from what you did.
 
 ## Phase 4 — Report, and post only as the project says

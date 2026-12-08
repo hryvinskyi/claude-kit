@@ -533,7 +533,11 @@ class WhatAnArmFileIs(unittest.TestCase):
         command = runner.command_for("tester", "haiku", "s-1", 1.0, plugins, arm)
         shut = runner.command_for("tester", "haiku", "s-1", 1.0, plugins, runner.FileArm("bare", "no shell", (), "", ()))
 
-        self.assertEqual("/run it --quiet\n\n" + runner.prompt_for("plain", "http://127.0.0.1:9/e/ab12/", "A"), task)
+        plain = runner.prompt_for("plain", "http://127.0.0.1:9/e/ab12/", "A")
+        self.assertEqual(1, plain.count(runner.NO_SHELL))
+        self.assertEqual("/run it --quiet\n\n" + plain.replace(
+            runner.NO_SHELL, "Your shell runs these commands and no other: printf, true."), task)
+        self.assertEqual(plain, runner.prompt_for("bare", "http://127.0.0.1:9/e/ab12/", "A", runner.FileArm("bare", "no shell", (), "", ())))
         allowed = command[command.index("--allowedTools") + 1:command.index("--disallowedTools")]
         disallowed = command[command.index("--disallowedTools") + 1:command.index("--model")]
         self.assertEqual(runner.ALLOWED_TOOLS + ["Bash(printf:*)", "Bash(true:*)"], allowed)
