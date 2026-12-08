@@ -218,7 +218,7 @@ sections inline (every rule would load twice) or imports a standards file from a
 python3 -m unittest discover -s tests       # the installer, in a fake home with stand-ins for claude, npm and node
 python3 -m unittest discover -s bin/tests   # the command shims
 python3 -m unittest discover -s plugins/pipeline/tests   # pipeline-decide against a fake endpoint, pipeline-progress in a scratch checkout, pipeline-suite on JUnit reports and verdict files, eval_plugins against a fake kit, the review report renderer, and the review workflow's node tests (needs node on PATH; fails without it)
-python3 -m unittest discover -s plugins/qa/tests         # the checker tighten runs on its rewrites: the STE sentence and paragraph limits, word counts, and what it reports in English
+python3 -m unittest discover -s plugins/qa/tests         # the checker tighten runs on its rewrites: the STE sentence and paragraph limits, word counts, and what it reports in English; and the verify-deployed eval: the application it runs against, its scorer, and its runner against a stand-in for claude (starts and kills processes, so POSIX only)
 plugins/vault/tests/tests.sh                # the vault plugin, its merge drivers and their wiring
 plugins/guards/hooks/tests.sh               # the guard hooks
 npm --prefix plugins/board-queue test       # the board queue (after npm ci)
