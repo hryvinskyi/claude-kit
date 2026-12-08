@@ -29,7 +29,7 @@ Without a `QA.md` the pass runs on the skill and on the project's `CLAUDE.md`/`A
 
 ## The pass's files
 
-The pass directory is the directory the request names for its verdicts, else `--dir`, else `<scratchpad>/qa-<YYYY-MM-DD>/`. It holds:
+The pass directory is the directory the request names for its verdicts (a relative path, such as `verdicts/<ticket>.md`, is read from the working directory), else `--dir`, else `<scratchpad>/qa-<YYYY-MM-DD>/`. It holds:
 
 - `pass.json`: the environment and its build (and the commit it runs, where the build names one), each ticket with its promises and whether its fix is in that build, and a row for each thing the pass made on the environment. In this shape, which `pipeline-qa --help` gives in full:
 
