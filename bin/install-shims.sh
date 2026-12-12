@@ -56,6 +56,9 @@ SHIMS=(
   "vault-search:plugins/vault/bin/vault-search"
   "vault-merge:plugins/vault/bin/vault-merge"
   "pipeline-decide:plugins/pipeline/bin/pipeline-decide"
+  "pipeline-progress:plugins/pipeline/bin/pipeline-progress"
+  "pipeline-qa:plugins/pipeline/bin/pipeline-qa"
+  "pipeline-suite:plugins/pipeline/bin/pipeline-suite"
 )
 
 FAILED=0

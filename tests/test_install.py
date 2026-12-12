@@ -26,7 +26,7 @@ PLUGINS = ["architecture", "pipeline", "qa", "docs", "guards", "vault", "board-q
 STACK_PLUGINS = ["symfony", "magento2"]
 QUEUE_SHIMS = ["board-queue", "board-queue-mcp"]
 VAULT_SHIMS = ["find-vault", "vault-check", "vault-capture", "vault-search", "vault-merge"]
-PIPELINE_SHIMS = ["pipeline-decide"]
+PIPELINE_SHIMS = ["pipeline-decide", "pipeline-progress", "pipeline-qa", "pipeline-suite"]
 SHIMS = QUEUE_SHIMS + VAULT_SHIMS + PIPELINE_SHIMS
 
 NPM = """#!/bin/sh

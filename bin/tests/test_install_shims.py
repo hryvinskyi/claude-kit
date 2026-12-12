@@ -21,7 +21,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent.parent.parent
 QUEUE_SHIMS = ("board-queue", "board-queue-mcp")
 VAULT_SHIMS = ("find-vault", "vault-check", "vault-capture", "vault-search", "vault-merge")
-PIPELINE_SHIMS = ("pipeline-decide",)
+PIPELINE_SHIMS = ("pipeline-decide", "pipeline-progress", "pipeline-qa", "pipeline-suite")
 SHIMS = QUEUE_SHIMS + VAULT_SHIMS + PIPELINE_SHIMS
 
 
@@ -91,6 +91,17 @@ class InstallShimsTests(unittest.TestCase):
         listed = self.run_shim("pipeline-decide", "questions", "size")
         self.assertEqual(listed.returncode, 0, listed.stdout + listed.stderr)
         self.assertIn('"seam"', listed.stdout)
+
+    def test_pipeline_commands_survive_an_upgrade_from_decide_only(self) -> None:
+        self.install("--plugins", "pipeline")
+        for name in PIPELINE_SHIMS[1:]:
+            (self.shims / name).unlink(missing_ok=True)
+        self.assertEqual(self.install("--check", "--plugins", "pipeline").returncode, 1)
+        self.assertEqual(self.install("--plugins", "pipeline").returncode, 0)
+        for name in PIPELINE_SHIMS[1:]:
+            result = self.run_shim(name, "--help")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.install("--check", "--plugins", "pipeline").returncode, 0)
 
     def test_the_queue_shims_reach_the_queue_entry_points_in_the_clone(self) -> None:
         self.install()
