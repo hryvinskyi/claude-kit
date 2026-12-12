@@ -1,5 +1,7 @@
 """Install in an empty profile, then check the boundaries around personal files."""
+import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -34,6 +36,11 @@ class CodexInstall(unittest.TestCase):
         self.assertTrue((self.skills / "vault-journal/SKILL.md").is_file())
         review = (self.skills / "pipeline-review/SKILL.md").read_text()
         self.assertIn("name: pipeline-review", review)
+        self.assertIn("pipeline-review-codex <scratchpad>/wave.json", review)
+        self.assertIn("pipeline-review-codex <scratchpad>/delta-1.json", review)
+        self.assertIn("--resume", review)
+        self.assertNotIn("Workflow({", review)
+        self.assertIn("review_report.py", review)
         self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", review)
         self.assertIn("$pipeline-bug-fix", (self.skills / "pipeline-feature/SKILL.md").read_text())
         self.assertIn("developer_instructions", (self.agents / "feature-implementer.toml").read_text())
@@ -53,3 +60,45 @@ class CodexInstall(unittest.TestCase):
         self.run_installer()
         self.assertEqual(command.read_text(), "personal")
         self.assertIn("book", role.read_text())
+
+    def test_only_the_unchanged_legacy_review_import_is_upgraded(self):
+        plugin = Path(__file__).resolve().parents[2] / "plugins/pipeline"
+        header, body = (plugin / "commands/review.md").read_text().split("\n---\n", 1)
+        fields = dict(line.split(": ", 1) for line in header.splitlines()[1:])
+        description = json.loads(fields["description"]).replace("'", "''")
+        hint = json.loads(fields["argument-hint"])
+        body = re.sub(r"/(pipeline|vault):([a-z-]+)\b", r"$\1-\2", body.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin)))
+        old = (f"---\nname: pipeline-review\ndescription: '{description}'\n---\n\n"
+               f"Use the arguments from the current request wherever the workflow refers to `$ARGUMENTS`. {hint}\n\n{body}")
+        review = self.skills / "pipeline-review/SKILL.md"
+        review.parent.mkdir(parents=True)
+        review.write_text(old.replace("description: ", "description: My "))
+        self.run_installer()
+        self.assertIn("description: My ", review.read_text())
+        review.write_text(old)
+        self.run_installer("--check", status=1)
+        self.run_installer()
+        self.assertNotIn("Workflow({", review.read_text())
+        self.run_installer("--check")
+
+    def test_codex_pipeline_contract_and_opt_in_hooks_preserve_other_handlers(self):
+        target = self.root / "profile/hooks.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        other = {"matcher": "Bash", "hooks": [{"type": "command", "command": "custom-check"}]}
+        target.write_text(json.dumps({"hooks": {"PreToolUse": [other]}}))
+        self.run_installer("--hooks", "--check", status=1)
+        self.run_installer("--hooks")
+        self.run_installer("--hooks", "--check")
+        hooks = json.loads(target.read_text())["hooks"]
+        self.assertEqual(hooks["PreToolUse"][0], other)
+        for event in ("PreToolUse", "PostToolUse"):
+            added = [h for h in hooks[event] if h["matcher"] == "^apply_patch$"]
+            self.assertEqual(len(added), 1)
+            self.assertIn("codex.py", added[0]["hooks"][0]["command"])
+        for name in ("pipeline-feature", "pipeline-review", "pipeline-bug-fix"):
+            text = (self.skills / name / "SKILL.md").read_text()
+            self.assertIn('fork_turns="none"', text)
+            self.assertIn("pipeline-run mark", text)
+            self.assertIn("pipeline-run gate", text)
+            self.assertNotIn('model: "opus"', text)
+        self.assertIn("--light", (self.skills / "pipeline-review/SKILL.md").read_text())

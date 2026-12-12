@@ -109,10 +109,43 @@ unchanged copies. Keep the clone in place. In a new session, use `$pipeline-feat
 A scheduled job, a git hook or a project's script cannot see a plugin's `bin/`, and a path into the
 plugin cache moves on every update. `bin/install-shims.sh [CLONE]` writes small shims into
 `~/.local/bin` (or `$SHIM_DIR`) — `board-queue`, `board-queue-mcp`, `find-vault`, `vault-check`,
-`vault-capture`, `vault-search`, `vault-merge`, `pipeline-decide`, `pipeline-progress`, `pipeline-qa`, `pipeline-suite` — each running the copy in the clone. It is idempotent,
+`vault-capture`, `vault-search`, `vault-merge`, `pipeline-decide`, `pipeline-progress`, `pipeline-qa`, `pipeline-suite`, `pipeline-run`, `pipeline-review-codex` — each running the copy in the clone. It is idempotent,
 re-points the shims when run from another clone, never replaces a file or a link it did not write,
 and `--check` reports without writing. `--plugins vault,…` limits it to the shims of those plugins. Callers outside Claude Code use those paths; git's merge-driver
 configuration names the `vault-merge` shim.
+
+### Reviewing in Codex
+
+After updating the shims and skills, start a new session and invoke `$pipeline-review` with the range or diff.
+The skill prepares the brief and calls `pipeline-review-codex /absolute/path/to/wave.json` with the arguments
+described in the skill. The command needs Node.js 20+ and a signed-in Codex CLI with `exec review` and
+`exec --output-schema`. Each pass runs a fresh read-only CLI session on the configured model. The native
+review is saved as text before a separate session converts it to the shared findings format.
+Gates requiring writes remain for the calling session. The kit reports them as unchecked.
+
+The CLI writes `review-workflow.json` and `review-result.json` beside the arguments. Give each review its own
+private scratch directory outside the checkout or ignored by Git. Exit 0 means the passes completed, even
+when they returned findings. Exit 2 means incomplete coverage or failing gates. Exit 1 means the run failed.
+Use the same invocation with `--resume` after an interruption. Keep the hidden state directory with the
+argument file until triage is over. When inputs or triage change, start in a fresh directory.
+
+Pass `--tree=<git-tree-id>` to verify the diff against the checkpoint. The runner holds a per-checkout
+review lock and rejects changed inputs. For class S edits to existing prose, `--light` retains lens B,
+verification and mechanical checks while skipping the native pass. Set `PIPELINE_CODEX_MODEL` for the
+primary model, `PIPELINE_CODEX_LIGHT_MODEL` for mechanical checks, formatting and grouping, or
+`PIPELINE_CODEX_MAX_CALLS` to cap actual CLI calls per invocation. Unset model choices inherit the profile.
+
+Use `python3 bin/install-codex.py --hooks` to add the two user-level Codex handlers for `apply_patch`.
+Review them with `/hooks`. They protect the review lock and generated regions, check the architecture
+references and debt rules, and lint PHP after a patch. Shell writes and other editors need separate checks.
+
+Record phase boundaries with `pipeline-run mark <scratch> <phase>` in a private directory outside the
+checkout. Run `pipeline-run report <scratch> --finish` once at the end. Store wave and delta directories
+inside it to include ephemeral CLI usage. Unknown models show up as unpriced tokens. The API estimate
+uses the Standard GPT-6.3 Astra text rates, including the long-context threshold, and cannot measure
+a subscription balance. Use `pipeline-run gate <scratch> <name> --runtime <fingerprint> -- <command>`
+to reuse successful deterministic checks. Include tool and external dependency versions in the fingerprint.
+Omit `--runtime` for a fresh run, especially for databases and external services.
 
 ## The decision model
 

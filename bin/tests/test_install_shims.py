@@ -21,7 +21,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent.parent.parent
 QUEUE_SHIMS = ("board-queue", "board-queue-mcp")
 VAULT_SHIMS = ("find-vault", "vault-check", "vault-capture", "vault-search", "vault-merge")
-PIPELINE_SHIMS = ("pipeline-decide", "pipeline-progress", "pipeline-qa", "pipeline-suite")
+PIPELINE_SHIMS = ("pipeline-decide", "pipeline-progress", "pipeline-qa", "pipeline-suite", "pipeline-run", "pipeline-review-codex")
 SHIMS = QUEUE_SHIMS + VAULT_SHIMS + PIPELINE_SHIMS
 
 

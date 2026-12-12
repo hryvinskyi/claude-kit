@@ -248,6 +248,11 @@ def record_phase(root: Path, slug: str, phase: int) -> str:
         raise Refused("a phase is 1 to 5: %s" % phase)
     directory = plan_dir(root, slug)
     record = load(directory)
+    if phase >= 4:
+        pending = sorted("%s (%s)" % (name, task["status"]) for name, task in record["tasks"].items()
+                         if task["status"] in IN_FLIGHT)
+        if pending:
+            raise Refused("phase %d has unfinished tasks: %s" % (phase, ", ".join(pending)))
     record["phase"] = phase
     record["phase_at"] = now()
     record["checkpoint"] = {"tree": checkpoint(root), "at": record["phase_at"], "after": "phase %d finished" % phase}
@@ -307,6 +312,11 @@ def record_task(root: Path, slug: str, task: str, status: str, note: str, deviat
             )
         entry["tree"] = checkpoint(root)
         record["checkpoint"] = {"tree": entry["tree"], "at": entry["at"], "after": "task %s accepted" % task}
+    # A new correction invalidates verification. Reopening implementation also invalidates phase 4.
+    last_valid = 4 if task.startswith("review-") else 3
+    if status in IN_FLIGHT and record["phase"] > last_valid:
+        record["phase"] = last_valid
+        record.pop("phase_at", None)
     record["tasks"][task] = entry
     save(directory, record)
     return "task %s %s" % (task, status)

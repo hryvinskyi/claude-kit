@@ -59,6 +59,8 @@ SHIMS=(
   "pipeline-progress:plugins/pipeline/bin/pipeline-progress"
   "pipeline-qa:plugins/pipeline/bin/pipeline-qa"
   "pipeline-suite:plugins/pipeline/bin/pipeline-suite"
+  "pipeline-run:plugins/pipeline/bin/pipeline-run"
+  "pipeline-review-codex:plugins/pipeline/bin/pipeline-review-codex"
 )
 
 FAILED=0
