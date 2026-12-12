@@ -1025,6 +1025,7 @@ const NOTHING_CARRIED: Readonly<Record<string, string>> = {
   BOARD_QUEUE_ENV: '',
   BOARD_QUEUE_IDENTITY: '',
   XDG_CONFIG_HOME: '',
+  YW_CONFIG_DIR: '',
   DIBS_CONFIG_DIR: '',
   GH_CONFIG_DIR: '',
   GITHUB_APP_ID: '',

@@ -18,8 +18,11 @@ type Environment = Readonly<Record<string, string | undefined>>;
  *   is. It is handed over only when it names a regular file; anything else is
  *   refused, because a value that names no file may be the secret itself, and
  *   the job description would hold it.
- * - `absolute-path`: a base directory that is honoured only when absolute; a
- *   relative one is ignored by the pass, so it is not handed over either.
+ * - `absolute-path`: a base directory handed over only when absolute. The pass's
+ *   configuration ignores a relative one, so resolving it here would move the
+ *   job's configuration; the stored-login reader honours a relative one, as the
+ *   yw tool does, so a job started without it looks for that login under
+ *   `~/.config` instead.
  * - `value`: a word or a number that names something rather than a place.
  */
 const TREATMENTS = {

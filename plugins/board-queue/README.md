@@ -406,7 +406,7 @@ are filed by `mirrorOwner`'s worker when it runs an `own` mirror, under the same
 (`… no person's worker files, filed here`). Every other worker leaves them. When no member names `mirrorOwner` as
 their GitHub login, nobody files them, and every worker that is not the owner's says so in `status` and its log at
 every run. What stays unfiled: the moves of a member who runs no worker, or whose worker cannot read their login
-(`dibs login --keychain`, or a stored login on Windows).
+(`yw login --keychain`, or a stored login on Windows).
 
 **One worker per person.** Two workers signed in to the same GitHub login — a second laptop, or a second state
 directory — each file that person's moves, so every move is filed twice. Run one.

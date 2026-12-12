@@ -56,29 +56,27 @@ describe('where the yw tool keeps its logins', () => {
     string,
     Readonly<Record<string, string>>,
     PlaceProbe,
-    NodeJS.Platform,
     string,
   ])[] = [
-    ['YW_CONFIG_DIR, over every default', { YW_CONFIG_DIR: '/y', XDG_CONFIG_HOME: '/x', HOME: '/h' }, EVERY_DEFAULT, 'linux', '/y'],
-    ['YW_CONFIG_DIR, over DIBS_CONFIG_DIR', { YW_CONFIG_DIR: '/y', DIBS_CONFIG_DIR: '/c' }, EVERY_DEFAULT, 'linux', '/y'],
-    ['DIBS_CONFIG_DIR when it is the only one set, over every default', { DIBS_CONFIG_DIR: '/c', XDG_CONFIG_HOME: '/x', HOME: '/h' }, EVERY_DEFAULT, 'linux', '/c'],
-    ['DIBS_CONFIG_DIR when YW_CONFIG_DIR is empty', { YW_CONFIG_DIR: ' ', DIBS_CONFIG_DIR: '/c' }, EVERY_DEFAULT, 'linux', '/c'],
-    ['the yw directory under XDG_CONFIG_HOME when both directories are there', { XDG_CONFIG_HOME: '/x', HOME: '/h' }, EVERY_DEFAULT, 'linux', '/x/yw'],
-    ['the dibs directory under XDG_CONFIG_HOME when only it is there', { XDG_CONFIG_HOME: '/x', HOME: '/h' }, holding('/x/dibs', '/h/.config/yw'), 'linux', '/x/dibs'],
-    ['the yw directory under XDG_CONFIG_HOME when neither is there', { XDG_CONFIG_HOME: '/x', HOME: '/h' }, holding('/h/.config/dibs'), 'linux', '/x/yw'],
-    ['the dibs directory under ~/.config when only it is there, on macOS as on Linux', { HOME: '/h' }, holding('/h/.config/dibs'), 'darwin', '/h/.config/dibs'],
-    ['the yw directory under ~/.config when neither is there', { HOME: '/h' }, holding(), 'darwin', '/h/.config/yw'],
+    ['YW_CONFIG_DIR, over every default', { YW_CONFIG_DIR: '/y', XDG_CONFIG_HOME: '/x', HOME: '/h' }, EVERY_DEFAULT, '/y'],
+    ['YW_CONFIG_DIR, over DIBS_CONFIG_DIR', { YW_CONFIG_DIR: '/y', DIBS_CONFIG_DIR: '/c' }, EVERY_DEFAULT, '/y'],
+    ['DIBS_CONFIG_DIR when it is the only one set, over every default', { DIBS_CONFIG_DIR: '/c', XDG_CONFIG_HOME: '/x', HOME: '/h' }, EVERY_DEFAULT, '/c'],
+    ['DIBS_CONFIG_DIR when YW_CONFIG_DIR is empty', { YW_CONFIG_DIR: ' ', DIBS_CONFIG_DIR: '/c' }, EVERY_DEFAULT, '/c'],
+    ['the yw directory under XDG_CONFIG_HOME when both directories are there', { XDG_CONFIG_HOME: '/x', HOME: '/h' }, EVERY_DEFAULT, '/x/yw'],
+    ['the dibs directory under XDG_CONFIG_HOME when only it is there', { XDG_CONFIG_HOME: '/x', HOME: '/h' }, holding('/x/dibs', '/h/.config/yw'), '/x/dibs'],
+    ['the yw directory under XDG_CONFIG_HOME when neither is there', { XDG_CONFIG_HOME: '/x', HOME: '/h' }, holding('/h/.config/dibs'), '/x/yw'],
+    ['the dibs directory under ~/.config when only it is there', { HOME: '/h' }, holding('/h/.config/dibs'), '/h/.config/dibs'],
   ];
 
-  for (const [what, env, places, platform, directory] of rows) {
+  for (const [what, env, places, directory] of rows) {
     it(`is ${what}`, () => {
-      assert.equal(dibsCredentialsPath({ ...deps, env, places, platform }), `${directory}/credentials.toml`);
+      assert.equal(dibsCredentialsPath({ ...deps, env, places }), `${directory}/credentials.toml`);
     });
   }
 
   it('is under the account\'s home directory when HOME names none', () => {
     assert.equal(
-      dibsCredentialsPath({ ...deps, env: { HOME: '' }, places: holding(), platform: 'linux', home: () => '/home/alice' }),
+      dibsCredentialsPath({ ...deps, env: { HOME: '' }, places: holding(), home: () => '/home/alice' }),
       '/home/alice/.config/yw/credentials.toml',
     );
   });
@@ -118,6 +116,29 @@ describe('the token a dibs login stored', () => {
     assert.equal(read(), TOKEN);
   });
 
+  it('is refused naming the yw directory when an empty one hides the login kept in the dibs directory', (t) => {
+    const home = scratch(t);
+    mkdirSync(join(home, 'yw'));
+    writeLogin(join(home, 'dibs'), entry('https://dibs.example.com', 'widgets', `token = "${TOKEN}"`));
+    const read = tokenFromDibsLogin({ server: 'https://dibs.example.com', project: 'widgets', env: { XDG_CONFIG_HOME: home } });
+
+    assert.match(
+      refusalOf(read),
+      /^the dibs login file in the yw directory under XDG_CONFIG_HOME is not there, or this account cannot read it/,
+    );
+  });
+
+  it('is refused naming ~/.config as the base when XDG_CONFIG_HOME is not set', (t) => {
+    const home = scratch(t);
+    mkdirSync(join(home, '.config', 'yw'), { recursive: true });
+    const read = tokenFromDibsLogin({ server: 'https://dibs.example.com', project: 'widgets', env: { HOME: home } });
+
+    assert.match(
+      refusalOf(read),
+      /^the dibs login file in the yw directory under ~\/\.config is not there, or this account cannot read it/,
+    );
+  });
+
   it('is refused for a login of another server or project, naming what the file holds and never a token', (t) => {
     const directory = scratch(t);
     writeLogin(directory, entry('https://dibs.example.com/', 'globex', `token = "${OTHER}"`)
@@ -131,7 +152,7 @@ describe('the token a dibs login stored', () => {
 
     assert.equal(
       refusal,
-      'the dibs login file holds no login for widgets on https://dibs.example.com '
+      'the dibs login file in the directory DIBS_CONFIG_DIR names holds no login for widgets on https://dibs.example.com '
       + '(it holds: globex on https://dibs.example.com, widgets on https://other.example.com); '
       + 'run dibs login for widgets on that server, or name the token in an environment variable',
     );
@@ -173,12 +194,15 @@ describe('the token a dibs login stored', () => {
   it('is refused when the file can be read by anybody else, or is not there', (t) => {
     const directory = scratch(t);
     const read = tokenFromDibsLogin({ server: 'https://dibs.example.com', project: 'widgets', env: { DIBS_CONFIG_DIR: directory } });
-    assert.match(refusalOf(read), /the dibs login file is not there, or this account cannot read it/);
+    assert.match(
+      refusalOf(read),
+      /^the dibs login file in the directory DIBS_CONFIG_DIR names is not there, or this account cannot read it/,
+    );
 
     writeLogin(directory, entry('https://dibs.example.com', 'widgets', `token = "${TOKEN}"`), 0o644);
 
     const refusal = refusalOf(read);
-    assert.match(refusal, /the dibs login file is mode 644; take every permission away from its group/);
+    assert.match(refusal, /the dibs login file in the directory DIBS_CONFIG_DIR names is mode 644; take every permission away from its group/);
     assert.ok(!refusal.includes(TOKEN));
   });
 
@@ -186,11 +210,11 @@ describe('the token a dibs login stored', () => {
     const directory = scratch(t);
     const read = tokenFromDibsLogin({ server: 'https://dibs.example.com', project: 'widgets', env: { DIBS_CONFIG_DIR: directory } });
     for (const [text, says] of [
-      [`${entry('https://dibs.example.com', 'widgets', `token = "${TOKEN}"`)}colour = "blue"\n`, /holds something other than dibs logins/],
-      ['[[profile]]\nname = "x"\n', /holds something other than dibs logins/],
+      [`${entry('https://dibs.example.com', 'widgets', `token = "${TOKEN}"`)}colour = "blue"\n`, /the dibs login file in the directory DIBS_CONFIG_DIR names holds something other than dibs logins/],
+      ['[[profile]]\nname = "x"\n', /the dibs login file in the directory DIBS_CONFIG_DIR names holds something other than dibs logins/],
       [entry('https://dibs.example.com', 'widgets', 'keychain = false'), /the dibs login for widgets on https:\/\/dibs.example.com holds no token/],
       [entry('https://dibs.example.com', 'widgets', 'token = "dibs_has a space"'), /holds no valid token/],
-      [`[[credential]]\nserver = "https://dibs.example.com"\nproject = widgets\ntoken = "${TOKEN}"\n`, /line 3 of the dibs login file/],
+      [`[[credential]]\nserver = "https://dibs.example.com"\nproject = widgets\ntoken = "${TOKEN}"\n`, /line 3 of the dibs login file in the directory DIBS_CONFIG_DIR names/],
     ] as const) {
       writeLogin(directory, text);
       const refusal = refusalOf(read);

@@ -80,7 +80,7 @@ describe('the environment an install hands to its scheduled pass', () => {
     assert.deepEqual(carried, [['BOARD_QUEUE_CONFIG', '/home/acme/work/boards/config.json']]);
   });
 
-  it('leaves out a relative configuration home, which the pass would not honour either', () => {
+  it('leaves out a relative configuration home, which the configuration reader ignores', () => {
     assert.deepEqual(carriedEnvironment({ XDG_CONFIG_HOME: 'xdg' }, INSTALLED_FROM), []);
   });
 

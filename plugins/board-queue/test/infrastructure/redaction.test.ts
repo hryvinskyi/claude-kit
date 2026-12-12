@@ -23,6 +23,17 @@ describe('what a credential looks like', () => {
     }
   });
 
+  it('removes a token that follows a word character, as in an encoded form', () => {
+    const tokens = [
+      'yw_' + 'a1B2-c3_'.repeat(5),
+      'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSJ9.c2lnbmF0dXJlc2lnbmF0dXJl',
+    ];
+    for (const token of tokens) {
+      const redacted = redactSecrets(`the body was token%3D${token}&project=widgets`);
+      assert.equal(redacted, 'the body was token%3D[redacted]&project=widgets', token.slice(0, 3));
+    }
+  });
+
   it('removes a key block whatever its line breaks are made of', () => {
     // A key read from a file still has its newlines; one that came through an
     // environment variable often has the two characters a backslash and an n.

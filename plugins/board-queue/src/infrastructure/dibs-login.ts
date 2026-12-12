@@ -20,7 +20,7 @@ const CONFIG_DIR_VARIABLES = ['YW_CONFIG_DIR', 'DIBS_CONFIG_DIR'] as const;
  */
 const CONFIG_DIR_NAMES = ['yw', 'dibs'] as const;
 const FILE_NAME = 'credentials.toml';
-const NAMED = 'the dibs login file';
+const FILE_SUBJECT = 'the dibs login file';
 /** What the yw command line tool accepts as a token: printable characters, at most this many. */
 const MAX_TOKEN_CHARS = 512;
 
@@ -55,6 +55,9 @@ export type DibsLoginDeps = {
   places?: PlaceProbe;
 };
 
+/** Where the login file is looked for: its path, and the same place in words, which a refusal may repeat. */
+type LoginLocation = { path: string; named: string };
+
 /**
  * Where the yw command line tool keeps its logins on macOS and Linux, chosen as
  * the tool chooses it: the directory `YW_CONFIG_DIR` names, else the one
@@ -62,8 +65,12 @@ export type DibsLoginDeps = {
  * included), the directory `yw` when it exists, else `dibs` when it exists, else
  * `yw`. A directory counts as existing whatever it holds. An empty variable
  * counts as unset, as it does for the tool itself.
+ *
+ * The place is also named in words, by the variable or by the directory and the
+ * base it was found under, so that a refusal can say where the file was looked
+ * for without repeating a path.
  */
-export function dibsCredentialsPath(deps: DibsLoginDeps): string {
+function loginLocation(deps: DibsLoginDeps): LoginLocation {
   const variable = (name: string): string | null => {
     const value = (deps.env[name] ?? '').trim();
     return value === '' ? null : value;
@@ -71,15 +78,23 @@ export function dibsCredentialsPath(deps: DibsLoginDeps): string {
   for (const name of CONFIG_DIR_VARIABLES) {
     const named = variable(name);
     if (named !== null) {
-      return join(named, FILE_NAME);
+      return { path: join(named, FILE_NAME), named: `${FILE_SUBJECT} in the directory ${name} names` };
     }
   }
-  const configHome = variable('XDG_CONFIG_HOME') ?? join(variable('HOME') ?? (deps.home ?? homedir)(), '.config');
+  const explicitHome = variable('XDG_CONFIG_HOME');
+  const configHome = explicitHome ?? join(variable('HOME') ?? (deps.home ?? homedir)(), '.config');
+  const base = explicitHome === null ? '~/.config' : 'XDG_CONFIG_HOME';
   const places = deps.places ?? disk;
-  const existing = CONFIG_DIR_NAMES
-    .map((name) => join(configHome, name))
-    .find((directory) => places.isDirectory(directory));
-  return join(existing ?? join(configHome, CONFIG_DIR_NAMES[0]), FILE_NAME);
+  const directory = CONFIG_DIR_NAMES.find((name) => places.isDirectory(join(configHome, name))) ?? CONFIG_DIR_NAMES[0];
+  return {
+    path: join(configHome, directory, FILE_NAME),
+    named: `${FILE_SUBJECT} in the ${directory} directory under ${base}`,
+  };
+}
+
+/** The path of the yw command line tool's login file, chosen as the tool chooses it. */
+export function dibsCredentialsPath(deps: DibsLoginDeps): string {
+  return loginLocation(deps).path;
 }
 
 /**
@@ -110,17 +125,17 @@ export function tokenFromDibsLogin(deps: DibsLoginDeps): () => string {
     if (server === null) {
       throw new RefusedByRule(`${deps.server} is no server address a dibs login is stored under`);
     }
-    const path = dibsCredentialsPath(deps);
-    const document = DocumentSchema.safeParse(parseTomlTables(readOwnerOnlyFile(path, NAMED).text, NAMED));
+    const { path, named } = loginLocation(deps);
+    const document = DocumentSchema.safeParse(parseTomlTables(readOwnerOnlyFile(path, named).text, named));
     if (!document.success) {
-      throw new RefusedByRule(`${NAMED} holds something other than dibs logins; sign in again with dibs login`);
+      throw new RefusedByRule(`${named} holds something other than dibs logins; sign in again with dibs login`);
     }
     const entries = document.data.arrays.credential;
     const entry = entries.find((one) => one.project === deps.project && normalServer(one.server) === server);
     if (entry === undefined) {
       const held = entries.map((one) => `${one.project} on ${normalServer(one.server) ?? one.server}`);
       throw new RefusedByRule(
-        `${NAMED} holds no login for ${wanted}`
+        `${named} holds no login for ${wanted}`
         + (held.length === 0 ? '' : ` (it holds: ${held.join(', ')})`)
         + `; run dibs login for ${deps.project} on that server, or name the token in an environment variable`,
       );

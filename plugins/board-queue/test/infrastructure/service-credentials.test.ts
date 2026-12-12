@@ -136,6 +136,6 @@ describe('what the service needs before its first pass', () => {
 
     assert.equal(checkServiceCredentials(envWith({ DIBS_CONFIG_DIR: loginDir }), config).appId, '123456');
     const elsewhere = refusal(envWith({ DIBS_CONFIG_DIR: join(directory, 'absent') }), config);
-    assert.match(elsewhere, /the dibs login file is not there/);
+    assert.match(elsewhere, /the dibs login file in the directory DIBS_CONFIG_DIR names is not there/);
   });
 });
