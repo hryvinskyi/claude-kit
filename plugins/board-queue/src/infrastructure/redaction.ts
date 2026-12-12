@@ -21,7 +21,7 @@
 const SECRET_SHAPES: readonly RegExp[] = [
   /gh[pousr]_[A-Za-z0-9]{20,}/g,
   /github_pat_\w+/g,
-  /\bdibs_[A-Za-z0-9_-]{32,128}/g,
+  /\b(?:dibs|yw)_[A-Za-z0-9_-]{32,128}/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /-----BEGIN[^-]*-----[\s\S]*?-----END[^-]*-----/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,

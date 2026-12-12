@@ -416,14 +416,15 @@ directory — each file that person's moves, so every move is filed twice. Run o
 - `{ "from": "env", "env": "DIBS_TOKEN" }` — the variable holding it, or, when `<VAR>_FILE` is set instead, the file
   that names (the account's own, with no permission for its group or anybody else). `"tokenEnv": "DIBS_TOKEN"` is the older spelling of the
   same thing and still works; naming both is refused.
-- `{ "from": "dibs-login" }` — the login `dibs login` stored on this machine for the configured `server` and
-  `project`: the credentials file in `DIBS_CONFIG_DIR`, else `$XDG_CONFIG_HOME/dibs`, else `~/.config/dibs` (macOS
-  included). The file must be the account's own and carry no permission for its group or anybody else, as the dibs
-  tool keeps it. A login for another server or project is refused, naming the ones the file holds. A login made
-  with `dibs login --keychain` keeps its token in the operating system's credential store and only a note in the
-  file; a scheduled worker cannot answer that store's prompt, so it is refused with that reason — sign in again
-  without `--keychain`, or use an `env` source. On Windows the dibs tool guards the file with an access list this
-  worker cannot check, so this source is not supported there: use an `env` source.
+- `{ "from": "dibs-login" }` — the login `yw login` (or `dibs login`) stored on this machine for the configured
+  `server` and `project`: the credentials file in the directory the `yw` tool reads it from — `YW_CONFIG_DIR`, else
+  `DIBS_CONFIG_DIR`, else under `$XDG_CONFIG_HOME` or `~/.config` (macOS included) the directory `yw` when it exists,
+  else `dibs` when it exists, else `yw`. The file must be the account's own and carry no permission for its group or
+  anybody else, as the tool keeps it. A login for another server or project is refused, naming the ones the file
+  holds. A login made with `yw login --keychain` keeps its token in the operating system's credential store and only
+  a note in the file; a scheduled worker cannot answer that store's prompt, so it is refused with that reason — sign
+  in again without `--keychain`, or use an `env` source. On Windows the tool guards the file with an access list
+  this worker cannot check, so this source is not supported there: use an `env` source.
 
 Either way the token is read when a call needs it, never before, and no message, log line or status repeats it.
 On a person's machine `dibs-login` gives the worker the person's own member token, which is all an `own` mirror
@@ -745,7 +746,7 @@ writes them, and nothing else on the answer stream. The exit code says the resul
 **What the job is handed.** A scheduler starts a job with a bare environment, so the install writes into the
 job description (the plist's `EnvironmentVariables`, the service's `Environment=`) every variable that tells
 a pass where to read from, as it is set when the install runs: `BOARD_QUEUE_CONFIG`, `BOARD_QUEUE_STATE_DIR`,
-`BOARD_QUEUE_ENV`, `BOARD_QUEUE_IDENTITY`, `XDG_CONFIG_HOME` (when absolute), `DIBS_CONFIG_DIR`,
+`BOARD_QUEUE_ENV`, `BOARD_QUEUE_IDENTITY`, `XDG_CONFIG_HOME` (when absolute), `YW_CONFIG_DIR`, `DIBS_CONFIG_DIR`,
 `GH_CONFIG_DIR`, `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_PATH` (and the older
 `GITHUB_APP_PRIVATE_KEY` while it names a file), and the `_FILE` twin of the variable the configuration names
 for the coordination server's token. A relative path is resolved against the directory the install ran in.

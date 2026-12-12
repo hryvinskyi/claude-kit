@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { RefusedByRule } from '../../src/domain/errors.ts';
-import { carriedEnvironment, disk, installSearchPath } from '../../src/delivery/schedule-environment.ts';
-import type { PlaceProbe } from '../../src/delivery/schedule-environment.ts';
+import { carriedEnvironment, installSearchPath } from '../../src/delivery/schedule-environment.ts';
+import { disk } from '../../src/infrastructure/place-probe.ts';
+import type { PlaceProbe } from '../../src/infrastructure/place-probe.ts';
 
 const INSTALLED_FROM = '/home/acme/work';
 
@@ -45,6 +46,7 @@ describe('the environment an install hands to its scheduled pass', () => {
       BOARD_QUEUE_IDENTITY: 'app',
       XDG_CONFIG_HOME: '/home/acme/xdg',
       DIBS_CONFIG_DIR: '/home/acme/dibs',
+      YW_CONFIG_DIR: 'yw',
       GH_CONFIG_DIR: '/home/acme/gh',
       GITHUB_APP_ID: '12345',
       GITHUB_APP_INSTALLATION_ID: '678',
@@ -64,6 +66,7 @@ describe('the environment an install hands to its scheduled pass', () => {
       ['GITHUB_APP_INSTALLATION_ID', '678'],
       ['GITHUB_APP_PRIVATE_KEY_PATH', KEY_FILE],
       ['XDG_CONFIG_HOME', '/home/acme/xdg'],
+      ['YW_CONFIG_DIR', '/home/acme/work/yw'],
     ]);
   });
 

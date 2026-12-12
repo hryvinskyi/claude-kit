@@ -16,9 +16,11 @@ describe('what a credential looks like', () => {
     assert.equal(redacted.includes('github_pat_'), false);
   });
 
-  it('removes a token of the coordination server', () => {
-    const redacted = redactSecrets('the call carried dibs_' + 'a1B2-c3_'.repeat(5) + ' and nothing else');
-    assert.equal(redacted, 'the call carried [redacted] and nothing else');
+  it('removes a token of the coordination server, under either of its prefixes', () => {
+    for (const prefix of ['dibs_', 'yw_']) {
+      const redacted = redactSecrets(`the call carried ${prefix}` + 'a1B2-c3_'.repeat(5) + ' and nothing else');
+      assert.equal(redacted, 'the call carried [redacted] and nothing else', prefix);
+    }
   });
 
   it('removes a key block whatever its line breaks are made of', () => {

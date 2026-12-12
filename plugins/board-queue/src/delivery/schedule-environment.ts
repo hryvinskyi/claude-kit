@@ -1,34 +1,12 @@
-import { statSync } from 'node:fs';
-import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { RefusedByRule } from '../domain/errors.ts';
+import { disk } from '../infrastructure/place-probe.ts';
+import type { PlaceProbe } from '../infrastructure/place-probe.ts';
 
 /** A variable a scheduled job is started with: its name and its value. */
 export type CarriedVariable = readonly [name: string, value: string];
 
 type Environment = Readonly<Record<string, string | undefined>>;
-
-/** What deciding which values a job is handed needs to know of the disk. */
-export type PlaceProbe = {
-  /** Whether a regular file is there, following a link to one. */
-  isFile(file: string): boolean;
-  /** Whether a directory is there, following a link to one. */
-  isDirectory(directory: string): boolean;
-};
-
-/** The disk this process runs on. A place it may not look at counts as not there. */
-export const disk: PlaceProbe = {
-  isFile: (file) => statOf(file)?.isFile() ?? false,
-  isDirectory: (directory) => statOf(directory)?.isDirectory() ?? false,
-};
-
-function statOf(place: string): Stats | undefined {
-  try {
-    return statSync(place, { throwIfNoEntry: false });
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * What a value of each kind of variable becomes in the job, or nothing when the
@@ -76,6 +54,7 @@ const CARRIED: ReadonlyMap<string, Treatment> = new Map<string, Treatment>([
   ['BOARD_QUEUE_IDENTITY', 'value'],
   ['XDG_CONFIG_HOME', 'absolute-path'],
   ['DIBS_CONFIG_DIR', 'path'],
+  ['YW_CONFIG_DIR', 'path'],
   ['GH_CONFIG_DIR', 'path'],
   ['GITHUB_APP_ID', 'value'],
   ['GITHUB_APP_INSTALLATION_ID', 'value'],
