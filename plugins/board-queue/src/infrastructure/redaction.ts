@@ -17,12 +17,15 @@
  * a key whose line breaks were written as the two characters `\` and `n` — the
  * way a key pasted into an environment variable arrives — is caught by the same
  * shape as one that still has its real newlines.
+ *
+ * A token's shape is matched wherever it starts, not only at a word boundary:
+ * a token quoted in an encoded form (`token%3Dyw_…`) follows a word character.
  */
 const SECRET_SHAPES: readonly RegExp[] = [
   /gh[pousr]_[A-Za-z0-9]{20,}/g,
   /github_pat_\w+/g,
-  /\bdibs_[A-Za-z0-9_-]{32,128}/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  /(?:dibs|yw)_[A-Za-z0-9_-]{32,128}/g,
+  /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /-----BEGIN[^-]*-----[\s\S]*?-----END[^-]*-----/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
 ];
