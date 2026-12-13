@@ -5,9 +5,10 @@ description: Plan and visually verify a web UI change against the project's desi
 
 # UI design in the pipeline
 
-Run **Plan** before implementation and **Verify** on the integrated result. In a pipeline
-run, perform only the part requested by the current phase. For a standalone review, stay
-read-only unless the user asked for fixes. A plan alone requires no implementation.
+Run **Plan** before implementation and **Verify** on the integrated result before code
+review. In a pipeline run, perform the part requested by the current phase. For a
+standalone review, stay read-only unless the user asked for fixes. A plan alone requires no
+implementation.
 
 Use the installed skills as references. Resolve each directory from the host's skill list,
 or look under `~/.agents/skills` in Codex and `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills`
@@ -25,10 +26,12 @@ is missing, name it and continue the manual checks.
 2. For product UI, read `interface-design/SKILL.md` for intent, composition and component
    reuse. For a marketing page use Impeccable's `reference/shape.md` instead. Read
    `impeccable/reference/craft-floor.md` before UI edits. Keep small fixes local.
-3. Put the user's task, primary action, hierarchy, component and token choices, and
-   observable acceptance checks in the existing plan or conversation. Specify the route
-   or preview, relevant states, supported widths and themes. Give these details and the
-   project reference paths to anyone implementing the UI. Reuse an approved plan on resume.
+3. Record the UI intent (task, primary action, hierarchy, component and token choices),
+   design reference paths, and observable acceptance checks. Include the comparison
+   conditions: route or preview, data, relevant states, supported widths and themes.
+   For an M/L feature, put these in `_plan.md` before Phase 1 ends, or as soon as UI scope
+   is discovered later. When the run has no saved plan, record them in the conversation.
+   Give these details to the implementers and reuse them on resume.
 
 ## Verify
 
@@ -48,11 +51,12 @@ is missing, name it and continue the manual checks.
    on a safe local page that opens without signing in. For authenticated or dynamic states,
    inspect the actual browser view. Record any limits. Weigh findings against the project
    rules and screenshots. Reserve full scored reports for standalone critiques.
-3. For implementation work, use `impeccable/reference/polish.md` to fix confirmed in-scope
+3. When edits are in scope, use `impeccable/reference/polish.md` to fix confirmed visual
    problems at their source. Keep working behavior and the project's visual identity.
-   Rebuild, repeat the interaction and inspect fresh screenshots under the same conditions.
-   Repeat affected checks after later fixes too. Stop when the criteria hold or a concrete
-   blocker remains. Refresh the pipeline checkpoint and rerun affected gates after edits.
+   Rebuild, repeat the affected interactions and inspect fresh screenshots under the same
+   conditions after every UI edit, including polish and code-review fixes. Finish the recheck
+   before taking the tree snapshot for an audit, delta pass or review checkpoint. Rerun
+   affected gates after edits. Stop when the criteria hold or a concrete blocker remains.
 4. Report the screen, sizes, themes and states actually seen, issues fixed, evidence paths
    and remaining gaps. If rendering is blocked, try a representative local preview and
    state its limits. Mark unobserved checks **unverified**. Code, detector output and green

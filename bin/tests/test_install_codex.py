@@ -3,10 +3,17 @@ import json
 import os
 import re
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+
+UI_WORKFLOWS = {
+    "feature": r"^## Phase \d+ — Implement\b",
+    "bug-fix": r"^- \*\*Fix the cause\b",
+}
 
 
 class CodexInstall(unittest.TestCase):
@@ -47,23 +54,62 @@ class CodexInstall(unittest.TestCase):
         self.assertTrue((self.agents / "wiki-updater.toml").is_file())
         self.assertIn("Read my draft", (self.agents / "project-editor.toml").read_text())
 
-    def test_ui_pass_uses_the_installed_skill_before_implementation_and_code_review(self):
+    def assert_ui_step_order(self, workflow, command, skill, review):
+        steps = (
+            ("Plan", rf"\brun \*\*Plan\*\* in `{re.escape(str(skill))}`"),
+            ("implementation", UI_WORKFLOWS[command]),
+            ("Verify", rf"\brun \*\*Verify\*\* in `{re.escape(str(skill))}`"),
+            ("code review", rf"\brun `{re.escape(review)}`"),
+        )
+        previous = -1
+        for label, pattern in steps:
+            step = re.search(pattern, workflow, re.IGNORECASE | re.MULTILINE)
+            self.assertIsNotNone(step, f"Missing {label} step")
+            self.assertGreater(step.start(), previous, f"{label} is out of order")
+            previous = step.start()
+
+    def test_codex_routes_ui_plan_and_verify_to_the_installed_skill(self):
         self.run_installer()
         skill = self.skills / "ui-design/SKILL.md"
-        source = Path(__file__).resolve().parents[2] / "plugins/pipeline"
-        self.assertEqual(skill.resolve(), source / "skills/ui-design/SKILL.md")
         self.assertTrue(skill.is_file())
-        for command, plan, verify in (("feature", 1, 5), ("bug-fix", 3, 4)):
+        for command in UI_WORKFLOWS:
             with self.subTest(command=command):
                 rendered = (self.skills / f"pipeline-{command}/SKILL.md").read_text()
-                original = (source / f"commands/{command}.md").read_text()
-                for body, root, review in ((rendered, str(source), "$pipeline-review"),
-                                           (original, "${CLAUDE_PLUGIN_ROOT}", "/pipeline:review")):
-                    phases = re.split(r"^## Phase [0-9]+ ", body, flags=re.MULTILINE)[1:]
-                    ref = f"`{root}/skills/ui-design/SKILL.md`"
-                    self.assertIn(ref, phases[plan])
-                    check = phases[verify]
-                    self.assertLess(check.index(ref), check.index(f"Run `{review}`"))
+                self.assert_ui_step_order(rendered, command, skill.resolve(), "$pipeline-review")
+
+    def test_claude_marketplace_registers_the_ui_workflows_and_skill(self):
+        claude = shutil.which("claude")
+        if claude is None:
+            self.skipTest("Claude CLI is not installed")
+        home = self.root / "claude-home"
+        home.mkdir()
+        env = dict(PATH=os.environ.get("PATH", os.defpath), HOME=str(home), CLAUDE_CONFIG_DIR=str(home / ".claude"),
+                   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", DISABLE_AUTOUPDATER="1")
+
+        def plugin(*args):
+            run = subprocess.run([str(Path(claude).absolute()), "--bare", "plugin", *args],
+                                 cwd=home, env=env, stdin=subprocess.DEVNULL,
+                                 capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            return run.stdout
+
+        marketplace = Path(__file__).resolve().parents[2]
+        plugin_id = "pipeline@claude-kit"
+        plugin("marketplace", "add", str(marketplace))
+        plugin("install", plugin_id)
+        details = plugin("details", plugin_id)
+        inventory = re.search(r"^\s*Skills \(\d+\) +(.+)$", details, re.MULTILINE)
+        self.assertIsNotNone(inventory, details)
+        self.assertGreaterEqual(set(inventory.group(1).split(", ")), {"ui-design", *UI_WORKFLOWS})
+
+        installed = next(item for item in json.loads(plugin("list", "--json")) if item["id"] == plugin_id)
+        self.assertTrue(installed["enabled"], f"{plugin_id} is disabled")
+        root = Path(installed.get("readFromFolder") or installed["installPath"])
+        for command in UI_WORKFLOWS:
+            with self.subTest(command=command):
+                workflow = (root / f"commands/{command}.md").read_text()
+                self.assert_ui_step_order(workflow, command, "${CLAUDE_PLUGIN_ROOT}/skills/ui-design/SKILL.md",
+                                          "/pipeline:review")
 
     def test_updates_its_own_outputs_and_keeps_user_edits(self):
         self.run_installer()
