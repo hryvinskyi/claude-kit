@@ -138,7 +138,7 @@ In a server-rendered application, React usually runs as an **island**: a bundle 
 
 - **Domain and use cases**: plain Node tests (Vitest, Jest, `node --test`), no React.
 - **Hooks**: render them with fake ports (`renderHook` from Testing Library) and assert the state transitions, including abort and failure.
-- **Components**: Testing Library by role and accessible name, the way a user finds them; network faked at the port or with a fake server (MSW). Snapshot tests are not a proof of behavior.
+- **Components**: Testing Library by role and accessible name, the way a user finds them; network faked at the port or with a fake server (MSW). Snapshot tests are not a proof of behavior. Assert strings and identity, never equality over an element — `javascript.md` §Testing without a browser says what that costs.
 - **The island**: one test that calls `mount(el, props)` on real markup and `unmount()`, proving the public surface.
 - **End-to-end** (Playwright) for the flows that cross the server.
 

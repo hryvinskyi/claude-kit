@@ -78,6 +78,15 @@ too.
 - Domain and use cases in Node against fakes; adapters against a fake network; one test that
   mounts or renders the real thing from real markup; flows end to end — at every level the project
   mandates, for debt fixes as much as for the feature. No test reads a source file as text.
+- **Never assert equality over a DOM node, an event or a component instance.** `assert.equal`,
+  `assert.deepEqual`, `toEqual` and their kin build a diff of both values when the assertion fails,
+  and a node's graph reaches its parent, its document and every sibling — the diff walks the whole
+  page and keeps walking. One such failure took 116 GB on a 64 GB machine and had to be killed.
+  Write `assert.ok(a === b, '<the rule>')`, or assert a string: `textContent`, `id`, `tagName`,
+  `getAttribute(…)`, `classList.contains(…)`.
+- **Run tests through the project's own script**, never a bare `node --test <file>`: the script
+  carries the loader and the DOM setup the tests are written against, and without them a test fails
+  for a reason that is not its own — which is where the failure above lands.
 
 ## Self-check before reporting
 
