@@ -11,8 +11,8 @@ import unittest
 
 
 UI_WORKFLOWS = {
-    "feature": r"^## Phase \d+ — Implement\b",
-    "bug-fix": r"^- \*\*Fix the cause\b",
+    "feature": (r"^## Phase \d+ — Implement\b", "Verify"),
+    "bug-fix": (r"^- \*\*Fix the cause\b", "Prove"),
 }
 
 
@@ -55,9 +55,11 @@ class CodexInstall(unittest.TestCase):
         self.assertIn("Read my draft", (self.agents / "project-editor.toml").read_text())
 
     def assert_ui_step_order(self, workflow, command, skill, review):
+        implementation, verification = UI_WORKFLOWS[command]
         steps = (
             ("Plan", rf"\brun \*\*Plan\*\* in `{re.escape(str(skill))}`"),
-            ("implementation", UI_WORKFLOWS[command]),
+            ("implementation", implementation),
+            ("verification phase", rf"^## Phase \d+ — {verification}\b"),
             ("Verify", rf"\brun \*\*Verify\*\* in `{re.escape(str(skill))}`"),
             ("code review", rf"\brun `{re.escape(review)}`"),
         )
