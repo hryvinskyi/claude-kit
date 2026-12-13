@@ -8,7 +8,7 @@ rules (`CLAUDE.md`/`AGENTS.md`, its gates, its layout) and follows them.
 |---|---|---|
 | `architecture` | Clean Architecture, onion-at-module-altitude, SOLID and DDD rubrics, with review and plan formats, an implementer's cut and detection recipes, in words that name no framework | skills `architecture:clean-architecture-php` (PHP), `architecture:clean-architecture-js` (JavaScript, TypeScript, React, Node, and the browser code a server-rendered application ships) |
 | stack plugins: `symfony`, `magento2` | The same rubrics in one framework's idiom: where each piece goes, how the container wires it, what its templates hand the browser, detection recipes in its spelling. Install the one your project runs on | skills `<stack>:<stack>-architecture-php` and `<stack>:<stack>-architecture-frontend`, loaded beside the core ones; see each plugin's README |
-| `pipeline` | A feature pipeline sized to the change (S, M or L decides the plan, the reviewers, the models and the effort) that plans and verifies on the main model and delegates each task to an implementer, an adversarial plan reviewer, a code review that sizes its passes to the change and runs them as a workflow (fresh-context reviewers by lens, every finding judged by a fresh verifier, one ranked result, one fix batch, a delta pass over the fixes; the project's rules from its `REVIEW.md`), a bug-fix loop that starts from a failing test, a rubric for what a test is for and a command that tightens a suite by it (a census of where the cases and the seconds are, a fresh judge for every test of the scope, a fresh defender for every test a verdict removes, a run that proves each removal, and a comparison that accounts for every test that left), a QA pass on a deployed environment (each ticket verified under the `qa` plugin's conduct when it is installed, a look around the screens the tickets touched, and the pass's files checked by a program before a verdict is posted), and an eval harness that regression-tests the agents | commands `/pipeline:feature`, `/pipeline:review`, `/pipeline:bug-fix`, `/pipeline:qa`, `/pipeline:tighten-tests`, `/pipeline:explain`, `/pipeline:learn`, `/pipeline:update-codemaps`, `/pipeline:agent-evals`; skill `pipeline:test-value`; agents `pipeline:devils-advocate`, `pipeline:code-reviewer`, `pipeline:finding-verifier`, `pipeline:feature-implementer`, `pipeline:feature-contract-writer`, `pipeline:test-judge`; the review workflow; `pipeline-decide`, `pipeline-suite` and `pipeline-qa` on the Bash path |
+| `pipeline` | A feature pipeline sized to the change (S, M or L decides the plan, the reviewers, the models and the effort) that plans and verifies on the main model and delegates each task to an implementer, an adversarial plan reviewer, a code review that sizes its passes to the change and runs them as a workflow (fresh-context reviewers by lens, every finding judged by a fresh verifier, one ranked result, one fix batch, a delta pass over the fixes; the project's rules from its `REVIEW.md`), a bug-fix loop that starts from a failing test, a rubric for what a test is for and a command that tightens a suite by it (a census of where the cases and the seconds are, a fresh judge for every test of the scope, a fresh defender for every test a verdict removes, a run that proves each removal, and a comparison that accounts for every test that left), a QA pass on a deployed environment (each ticket verified under the `qa` plugin's conduct when it is installed, a look around the screens the tickets touched, and the pass's files checked by a program before a verdict is posted), and an eval harness that regression-tests the agents | commands `/pipeline:feature`, `/pipeline:review`, `/pipeline:bug-fix`, `/pipeline:qa`, `/pipeline:tighten-tests`, `/pipeline:explain`, `/pipeline:learn`, `/pipeline:update-codemaps`, `/pipeline:agent-evals`; skill `pipeline:test-value`; agents `pipeline:devils-advocate`, `pipeline:code-reviewer`, `pipeline:finding-verifier`, `pipeline:feature-implementer`, `pipeline:feature-contract-writer`, `pipeline:test-judge`; the review workflow; `pipeline-decide`, `pipeline-progress`, `pipeline-suite` and `pipeline-qa` on the Bash path |
 | `qa` | A text tightener: shorter text with no claim lost, written to the ASD-STE100 Simplified Technical English rules (sentence and paragraph limits, one instruction per sentence, simple verb forms, one word per thing) in a strictness that fits the kind of text, with a checker for the limits a reader counts badly. And the conduct of a session that verifies a ticket on a running environment other people use: data of its own first, shared data left as it is, nothing sent out through a connection that is not its own, what it made removed, no secret in a verdict, and what PASS, FAIL and BLOCKED mean when the environment stops a check; measured against the plain request on a stand of its own, beside a stand for an exploratory pass | skills `qa:tighten`, `qa:verify-deployed`; see [plugins/qa/evals/README.md](plugins/qa/evals/README.md) for what was measured |
 | `docs` | Documentation written from the product, for one reader within that reader's reach: an end-user guide in plain language for non-technical readers, and technical documentation (installation guide, administration guide, developer guide, reference, migration notes) for developers, operators and the vendor's own staff. Each frames the reader and what they can open, builds a fact list from the code with who may use each fact, proposes an outline, checks itself against its quality bar, is reviewed by a fresh agent, and is updated by a reach check and a staleness sweep; a stack plugin adds where its framework keeps the facts | skills `docs:user-guide`, `docs:technical-guide`; see [plugins/docs/README.md](plugins/docs/README.md) |
 | `guards` | Hooks that refuse catastrophic shell commands, PHP and JS/TS source or plans written before the architecture rubric is loaded, new deferral markers and suppressions, growing static-analysis baselines and hand edits inside generated regions, and lint each edited PHP file | hooks only: `PreToolUse` on `Edit\|Write` and `Bash`, `PostToolUse` on `Edit\|Write`; see [plugins/guards/README.md](plugins/guards/README.md) |
@@ -100,13 +100,52 @@ picks up a new version.
 
 ## Commands outside a session
 
+For Codex, run `bin/install-shims.sh --plugins pipeline,vault` and `python3 bin/install-codex.py`.
+Add `--project /path/to/checkout --agent-prefix project-` to include that checkout’s roles.
+Both commands accept `--check`. The latter links the skill directories so their references travel with
+them, and renders the pipeline and vault commands and agent roles for Codex. It updates only its own
+unchanged copies. Keep the clone in place. In a new session, use `$pipeline-feature` or `$pipeline-bug-fix`.
+
 A scheduled job, a git hook or a project's script cannot see a plugin's `bin/`, and a path into the
 plugin cache moves on every update. `bin/install-shims.sh [CLONE]` writes small shims into
 `~/.local/bin` (or `$SHIM_DIR`) — `board-queue`, `board-queue-mcp`, `find-vault`, `vault-check`,
-`vault-capture`, `vault-search`, `vault-merge`, `pipeline-decide` — each running the copy in the clone. It is idempotent,
+`vault-capture`, `vault-search`, `vault-merge`, `pipeline-decide`, `pipeline-progress`, `pipeline-qa`, `pipeline-suite`, `pipeline-run`, `pipeline-review-codex` — each running the copy in the clone. It is idempotent,
 re-points the shims when run from another clone, never replaces a file or a link it did not write,
 and `--check` reports without writing. `--plugins vault,…` limits it to the shims of those plugins. Callers outside Claude Code use those paths; git's merge-driver
 configuration names the `vault-merge` shim.
+
+### Reviewing in Codex
+
+After updating the shims and skills, start a new session and invoke `$pipeline-review` with the range or diff.
+The skill prepares the brief and calls `pipeline-review-codex /absolute/path/to/wave.json` with the arguments
+described in the skill. The command needs Node.js 20+ and a signed-in Codex CLI with `exec review` and
+`exec --output-schema`. Each pass runs a fresh read-only CLI session on the configured model. The native
+review is saved as text before a separate session converts it to the shared findings format.
+Gates requiring writes remain for the calling session. The kit reports them as unchecked.
+
+The CLI writes `review-workflow.json` and `review-result.json` beside the arguments. Give each review its own
+private scratch directory outside the checkout or ignored by Git. Exit 0 means the passes completed, even
+when they returned findings. Exit 2 means incomplete coverage or failing gates. Exit 1 means the run failed.
+Use the same invocation with `--resume` after an interruption. Keep the hidden state directory with the
+argument file until triage is over. When inputs or triage change, start in a fresh directory.
+
+Pass `--tree=<git-tree-id>` to verify the diff against the checkpoint. The runner holds a per-checkout
+review lock and rejects changed inputs. For class S edits to existing prose, `--light` retains lens B,
+verification and mechanical checks while skipping the native pass. Set `PIPELINE_CODEX_MODEL` for the
+primary model, `PIPELINE_CODEX_LIGHT_MODEL` for mechanical checks, formatting and grouping, or
+`PIPELINE_CODEX_MAX_CALLS` to cap actual CLI calls per invocation. Unset model choices inherit the profile.
+
+Use `python3 bin/install-codex.py --hooks` to add the two user-level Codex handlers for `apply_patch`.
+Review them with `/hooks`. They protect the review lock and generated regions, check the architecture
+references and debt rules, and lint PHP after a patch. Shell writes and other editors need separate checks.
+
+Record phase boundaries with `pipeline-run mark <scratch> <phase>` in a private directory outside the
+checkout. Run `pipeline-run report <scratch> --finish` once at the end. Store wave and delta directories
+inside it to include ephemeral CLI usage. Unknown models show up as unpriced tokens. The API estimate
+uses the Standard GPT-6.3 Astra text rates, including the long-context threshold, and cannot measure
+a subscription balance. Use `pipeline-run gate <scratch> <name> --runtime <fingerprint> -- <command>`
+to reuse successful deterministic checks. Include tool and external dependency versions in the fingerprint.
+Omit `--runtime` for a fresh run, especially for databases and external services.
 
 ## The decision model
 

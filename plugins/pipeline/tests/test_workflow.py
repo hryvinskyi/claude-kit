@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
-TEST_FILE = Path("tests") / "workflow" / "review.test.mjs"
+TEST_FILES = sorted((PLUGIN / "tests/workflow").glob("*.test.mjs"))
 
 
 class WorkflowScriptTest(unittest.TestCase):
@@ -24,9 +24,10 @@ class WorkflowScriptTest(unittest.TestCase):
         node = shutil.which("node")
         self.assertIsNotNone(node, "node is not on PATH; the review workflow's tests cannot run")
         assert node is not None
-        # The file is named, not its directory: newer Node reads positional arguments as globs.
+        self.assertIn(PLUGIN / "tests/workflow/codex.test.mjs", TEST_FILES)
+        self.assertIn(PLUGIN / "tests/workflow/review.test.mjs", TEST_FILES)
         completed = subprocess.run(
-            [node, "--test", str(TEST_FILE)],
+            [node, "--test", *map(str, TEST_FILES)],
             cwd=str(PLUGIN),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -36,7 +37,7 @@ class WorkflowScriptTest(unittest.TestCase):
         self.assertEqual(
             completed.returncode,
             0,
-            "node --test {} exited {}:\n{}".format(TEST_FILE, completed.returncode, completed.stdout),
+            "node --test {} exited {}:\n{}".format(TEST_FILES, completed.returncode, completed.stdout),
         )
 
 

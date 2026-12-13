@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Measure a pipeline run or reuse a successful, deterministic check within its private scratch directory."""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from collections import Counter, defaultdict
+from bisect import bisect_right
+
+
+def records(path, kind=None):
+    with path.open("rb") as stream:
+        for line in stream:
+            if kind and kind.encode() not in line[:130]:
+                continue
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue  # An active session may still be writing its last event.
+            if not kind or item.get("type") == kind:
+                yield item
+
+
+def append(path, row):
+    with path.open("a") as out:
+        print(json.dumps(row), file=out)
+
+
+def sessions(home, roots, since):
+    """Follow parent ids, including forks with a second session_meta from the parent."""
+    children = defaultdict(list)
+    files = {}
+    for folder in ("sessions", "archived_sessions"):
+        for path in (home / folder).rglob("rollout-*.jsonl"):
+            if path.stat().st_mtime < since:
+                continue
+            first = next(records(path, "session_meta"), None)
+            if first:
+                meta = first["payload"]
+                files[meta["id"]] = path
+                children[meta.get("parent_thread_id")].append(meta["id"])
+    todo = list(roots)
+    while todo:
+        thread = todo.pop()
+        if thread in files:
+            yield thread, files.pop(thread)
+            todo.extend(children[thread])
+
+
+def account(total, usage, model):
+    inp, cached, out = usage["input_tokens"], usage.get("cached_input_tokens", 0), usage["output_tokens"]
+    total.update(responses=1, tokens=inp + out, input_tokens=inp, cached_input_tokens=cached, output_tokens=out)
+    if model == "gpt-6.3-astra" and not usage.get("cache_write_input_tokens"):
+        # Standard API equivalent. Codex subscription allowances are not a dollar balance.
+        a, b, c = (16, .80, 60) if inp > 272000 else (8, .40, 40)
+        total["usd_estimate"] += ((inp - cached) * a + cached * b + out * c) / 1e6
+    else:
+        total["unpriced_tokens"] += inp + out
+
+
+def report(scratch, fallback, finish=False):
+    marks = list(records(scratch / "phases.jsonl"))
+    if not marks:
+        raise ValueError("No phases recorded. Use pipeline-run mark first.")
+    cutoff = scratch / "finished"
+    if finish and not cutoff.exists():
+        cutoff.write_text(str(time.time()))
+    until = float(cutoff.read_text()) if cutoff.exists() else time.time()
+    times = [m["at"] for m in marks]
+    roots = {m["thread"] for m in marks}
+    totals = defaultdict(Counter)
+    for i, row in enumerate(marks):
+        stop = times[i + 1] if i + 1 < len(times) else until
+        totals[row["phase"]]["wall_seconds"] += round(stop - row["at"], 2)
+    seen = set()
+    found = set()
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    for thread, path in sessions(home, roots, times[0]):
+        found.add(thread)
+        for event in records(path, "token_usage_record"):
+            item = event["payload"]
+            if item.get("thread_id") != thread:
+                continue
+            stamp = datetime.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp()
+            index = bisect_right(times, stamp) - 1
+            if index < 0 or stamp >= until:
+                continue
+            key = item.get("response_id") or (thread, event["timestamp"], item["usage"].get("total_tokens"))
+            if key in seen:
+                continue
+            seen.add(key)
+            account(totals[marks[index]["phase"]], item["usage"], item["model"])
+    for path in scratch.rglob(".review*-codex/usage.jsonl"):
+        for row in records(path):
+            if not times[0] * 1000 <= row["started_ms"] < until * 1000:
+                continue
+            total = totals["cli/" + path.parent.name[1:-6] + "/" + row["phase"]]
+            total.update(cli_calls=1, worker_seconds=row.get("elapsed_ms", 0) / 1000)
+            if not row["usage"]:
+                total["missing_usage"] += 1
+            for usage in row["usage"]:
+                account(total, usage, row["model"] or fallback)
+    overall = Counter(tokens=0, missing_usage=0, usd_estimate=0, unpriced_tokens=0)
+    for total in totals.values():
+        overall.update(total)
+    print(json.dumps(dict(overall, phases=totals, missing_threads=sorted(roots - found),
+                          cli_model_assumption=fallback), indent=2))
+
+
+def tree_key(command, runtime):
+    """Include the checkout, index, working edits and new files without staging anything."""
+    def git(*args):
+        return subprocess.check_output(["git", *args])
+
+    root = Path(git("rev-parse", "--show-toplevel").decode().rstrip("\n"))
+    h = hashlib.sha256(json.dumps([os.getcwd(), command, runtime]).encode())
+    for data in (git("ls-files", "--stage", "-z", "--full-name", ":/"),
+                 git("diff", "--no-ext-diff", "--no-textconv", "--binary", "--", ":/")):
+        h.update(hashlib.sha256(data).digest())
+    for name in git("ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/").split(b"\0"):
+        if name:
+            path = root / os.fsdecode(name)
+            h.update(name + b"\0" + str(path.lstat().st_mode).encode())
+            data = os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes()
+            h.update(hashlib.sha256(data).digest())
+    return h.hexdigest()
+
+
+def gate(scratch, name, runtime, command):
+    """A failed, changed or interrupted run never leaves a reusable receipt."""
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name) or not command:
+        raise ValueError("Provide a gate name and -- command [args...]")
+    log = scratch / (name + ".log")
+    if log.is_symlink() or not (scratch.is_dir() and scratch.stat().st_uid == os.getuid()):
+        raise ValueError("Use a private scratch directory you own and a regular log file.")
+    receipt = scratch / (name + ".receipt.json")
+    key = tree_key(command, runtime) if runtime else None
+    if key and receipt.is_file() and log.is_file():
+        try:
+            saved = json.loads(receipt.read_text())
+        except ValueError:
+            saved = None
+        if saved == dict(key=key, sha256=hashlib.sha256(log.read_bytes()).hexdigest()):
+            print("Reused successful check:", log)
+            return 0
+    receipt.unlink(missing_ok=True)
+    with log.open("wb") as stream, subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+        for block in iter(lambda: proc.stdout.read1(65536), b""):
+            stream.write(block)
+            sys.stdout.buffer.write(block)
+            sys.stdout.buffer.flush()
+    if proc.returncode:
+        return proc.returncode
+    if key:
+        if tree_key(command, runtime) != key:
+            raise ValueError("Checkout changed during check. Run again.")
+        receipt.write_text(json.dumps(dict(key=key, sha256=hashlib.sha256(log.read_bytes()).hexdigest())))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    mark = commands.add_parser("mark", help="record a phase boundary in the current thread")
+    summary = commands.add_parser("report", help="summarize token_usage_record and ephemeral CLI measurements")
+    check = commands.add_parser("gate", help="run a check, streaming and saving the output")
+    for cmd in (mark, summary, check):
+        cmd.add_argument("scratch", type=Path, help="private run directory outside the checkout")
+    mark.add_argument("phase")
+    mark.add_argument("--thread", default=os.environ.get("CODEX_THREAD_ID"))
+    summary.add_argument("--finish", action="store_true", help="freeze the run end so later messages do not count")
+    summary.add_argument("--cli-model", help="API estimate only for CLI calls without a recorded model")
+    check.add_argument("name")
+    check.add_argument("--runtime", help="enable reuse only for pure checks, identifying tools and all external inputs")
+    argv = sys.argv[1:]
+    sep = argv.index("--") if argv[:1] == ["gate"] and "--" in argv else len(argv)
+    args = parser.parse_args(argv[:sep])
+    os.umask(0o077)
+    args.scratch.mkdir(parents=True, exist_ok=True)
+    if args.action == "mark":
+        if not args.thread:
+            parser.error("Pass --thread when CODEX_THREAD_ID is unavailable")
+        if (args.scratch / "finished").exists():
+            parser.error("This run already finished. Use a new scratch directory.")
+        append(args.scratch / "phases.jsonl", dict(at=time.time(), phase=args.phase, thread=args.thread))
+    elif args.action == "report":
+        report(args.scratch, args.cli_model, args.finish)
+    else:
+        return gate(args.scratch, args.name, args.runtime, argv[sep + 1:])
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

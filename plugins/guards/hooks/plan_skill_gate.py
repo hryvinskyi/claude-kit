@@ -1170,7 +1170,8 @@ def is_plan_file(path: str) -> bool:
     return "/.claude/plans/" in path or path.startswith(".claude/plans/") or session_plan(path)
 
 
-def missing_for(cwd: str, path: str, transcript_path: str, text=None, session_cwd=None):
+def missing_for(cwd: str, path: str, transcript_path: str, text=None, session_cwd=None,
+                *, stacks=None, evidence=None):
     """Decide what a write to `path` still lacks of the rubric.
 
     Shared with bash_guard.py, which sees the same writes made through the shell.
@@ -1192,7 +1193,7 @@ def missing_for(cwd: str, path: str, transcript_path: str, text=None, session_cw
         return None
     if not plan and throwaway_script(session_cwd or cwd, os.path.join(cwd, path)):
         return None
-    registered = registered_stacks(transcript_path)
+    registered = registered_stacks(transcript_path) if stacks is None else stacks
     if plan:
         what, required = "a plan file", plan_requirements(cwd, path, text, registered)
     elif extension == ".php":
@@ -1215,7 +1216,7 @@ def missing_for(cwd: str, path: str, transcript_path: str, text=None, session_cw
     if not required:
         return None
     owners = skill_owners(registered)
-    loaded = loaded_in(transcript_path, tuple(owners))
+    loaded = evidence(required) if evidence else loaded_in(transcript_path, tuple(owners))
     if loaded is None:
         return None
     missing = required - loaded

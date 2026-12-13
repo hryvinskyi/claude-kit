@@ -105,6 +105,24 @@ class ProgressTest(unittest.TestCase):
 
     # --- phases and checkpoints ---
 
+    def test_finishing_implementation_or_review_requires_all_recorded_tasks_accepted(self) -> None:
+        self.done("phase", SLUG, "3")
+        self.done("task", SLUG, "one", "started")
+        self.done("task", SLUG, "two", "blocked", "--note", "which date?")
+        for phase in ("4", "5"):
+            message = self.refused("phase", SLUG, phase)
+            self.assertIn("one", message)
+            self.assertIn("two", message)
+            self.assertEqual(self.record()["phase"], 3)
+        for task in ("one", "two"):
+            self.done("task", SLUG, task, "accepted", "--no-red", "guide")
+        self.done("phase", SLUG, "4")
+        self.done("phase", SLUG, "5")
+        self.done("task", SLUG, "review-1", "started")
+        self.assertEqual(self.record()["phase"], 4)
+        self.done("task", SLUG, "one", "started")
+        self.assertEqual(self.record()["phase"], 3)
+
     def test_a_finished_phase_is_recorded_with_a_checkpoint_of_the_whole_tree(self) -> None:
         self.write("src/a.js", "export const a = 2;\n")
         self.write("src/new.js", "export const fresh = true;\n")

@@ -217,6 +217,8 @@ def parse_outcomes(data: object, known: Dict[str, Json]) -> Dict[str, Json]:
         if not isinstance(kind, str) or kind not in OUTCOME_DETAIL:
             problems.append("%s: unknown outcome %s (use fixed, answered or moved)" % (ident, json.dumps(kind)))
             continue
+        if kind == "fixed" and known[ident].get("verdict") == "plausible":
+            problems.append("%s: settle the plausible finding with evidence before marking it fixed" % ident)
         detail = entry.get(OUTCOME_DETAIL[kind])
         if not isinstance(detail, str) or not detail.strip():
             problems.append("%s: outcome '%s' needs a '%s'" % (ident, kind, OUTCOME_DETAIL[kind]))

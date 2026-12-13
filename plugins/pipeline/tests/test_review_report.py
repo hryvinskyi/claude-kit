@@ -83,6 +83,10 @@ class ReviewReportTest(unittest.TestCase):
             refuted=[finding("lens-a-2", "missing null guard", "src/Guard.php", 3)],
             not_checked=["the migration was not run"])
 
+    def test_a_plausible_finding_must_be_settled_before_reporting_it_fixed(self) -> None:
+        outcome = {"lens-b-1": {"outcome": "fixed", "commit": "abc1234"}}
+        self.assert_rejected(self.run_report(self.wave(), outcome), "lens-b-1", "plausible")
+
     def test_wave_renders_members_rows_refuted_and_not_checked(self) -> None:
         completed = self.run_report(self.wave(), {"lens-a-1": {"outcome": "fixed", "commit": "abc1234"},
                                                   "lens-b-1": {"outcome": "answered", "answer": "intended: the input is trusted"}})
