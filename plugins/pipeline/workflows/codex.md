@@ -2,14 +2,12 @@
 
 Use `pipeline-review-codex` for waves and deltas. It runs the kit's `workflows/review.js` with fresh
 read-only Codex CLI sessions. Use a private, ignored scratch directory per review. Keep it until
-triage and reporting finish. The CLI must be signed in. Each agent consumes the current profile's
-model allowance. Give the user a progress update when a pass finishes.
+triage and reporting finish. The CLI must be signed in. Each agent uses the selected Codex model. Give the user a progress update when a pass finishes.
 
 The class selects the passes. S uses B, M uses A and B plus C on security paths, and L uses A, B and C.
 Every wave includes mechanical checks. Regular waves add a native Codex review. Reviewers run in parallel. Each
 completed pass sends its candidate findings to fresh verifiers. The workflow groups and ranks the
-results. A delta has one reviewer and the same verification and ranking. Codex uses the configured
-model and the workflow's effort, capped at xhigh.
+results. A delta has one reviewer and the same verification and ranking. The host records the selected model and effort for each pass.
 
 For existing prose in README or docs Markdown/text files, class S only, append `--light` to the wave
 when at most three files and 30 changed lines are involved. Keep the independent B pass, verification,
@@ -23,9 +21,10 @@ The runner checks the diff against the named tree before spending any calls. Kee
 unchanged while it holds the review lock. Queue fixes until results arrive, then review the delta.
 If external changes invalidate the run, use fresh inputs and a fresh directory.
 
-The CLI inherits the configured profile. `PIPELINE_CODEX_MODEL` selects the primary model and
-`PIPELINE_CODEX_LIGHT_MODEL` optionally selects a model for formatting, grouping and mechanical checks.
-Keep independent reviewers and verifiers on the primary model. `PIPELINE_CODEX_MAX_CALLS` limits actual
+The CLI uses gpt-6.3-astra for A, C and native review, gpt-6.2-sol for B, delta and verification,
+and gpt-6.1-terra for mechanical checks, formatting and grouping. `PIPELINE_CODEX_MODEL` overrides
+all three. `PIPELINE_CODEX_LIGHT_MODEL` overrides the light passes independently.
+`PIPELINE_CODEX_MAX_CALLS` limits actual
 CLI calls per invocation, including native conversion and retries. Report gaps if that limit is reached.
 Read `budget.cli_calls`, `budget.cache_hits` and `budget.missing_usage` for actual execution counts.
 `budget.used` counts logical workflow requests including replay. Inspect the result even on exit 0.

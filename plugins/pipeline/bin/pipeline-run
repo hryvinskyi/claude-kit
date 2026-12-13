@@ -53,12 +53,17 @@ def sessions(home, roots, since):
             todo.extend(children[thread])
 
 
+STANDARD_RATES = {"gpt-6.3-astra": (8, .40, 40), "gpt-6.2-sol": (2, .10, 10), "gpt-6.1-terra": (1, .05, 5)}
+
+
 def account(total, usage, model):
     inp, cached, out = usage["input_tokens"], usage.get("cached_input_tokens", 0), usage["output_tokens"]
     total.update(responses=1, tokens=inp + out, input_tokens=inp, cached_input_tokens=cached, output_tokens=out)
-    if model == "gpt-6.3-astra" and not usage.get("cache_write_input_tokens"):
+    if model in STANDARD_RATES and not usage.get("cache_write_input_tokens"):
         # Standard API equivalent. Codex subscription allowances are not a dollar balance.
-        a, b, c = (16, .80, 60) if inp > 272000 else (8, .40, 40)
+        a, b, c = STANDARD_RATES[model]
+        if inp > 272000:
+            a, b, c = a * 2, b * 2, c * 1.5
         total["usd_estimate"] += ((inp - cached) * a + cached * b + out * c) / 1e6
     else:
         total["unpriced_tokens"] += inp + out

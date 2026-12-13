@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Codex host for the shared workflow. The workflow owns the passes, verdicts and ranking.
 import { createHash } from 'node:crypto';
-import { hold, meter, models } from './review-host.mjs';
+import { hold, meter, models, reviewRoute } from './review-host.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -123,14 +123,13 @@ function start(args, file, resume, light, tree) {
   async function agent(prompt, options) {
     const { label, agentType } = options;
     const role = roles.get(agentType);
-    const model = ['mechanical', 'result'].includes(label.replace(/ retry$/, '')) ? models.light : models.main;
+    const { model, effort } = reviewRoute(label, options, args.class);
     if (agentType && !role) throw new Error("agent type '" + agentType + "' not found");
     const text = ['Perform only this review task. Do not edit files, delegate, or start another pipeline.',
       'Use Codex tools. Return the requested JSON only. For plausible verdicts give a concrete confirm_by step. Otherwise leave it empty.',
       'Report any checks blocked by the read-only sandbox under not_checked. A blocked check is neither a pass nor a test failure.',
       'Review the frozen diff: ' + args.diff, source, role, prompt].filter(Boolean).join('\n\n');
     const schema = strict(options.schema);
-    const effort = options.effort === 'max' ? 'xhigh' : options.effort;
     // A retry can complete the original call. A wrong-tree rerun must start from a fresh review.
     const call = label.replace(/ retry$/, '');
     const key = join(state, digest(JSON.stringify([call, text, schema, effort])));
@@ -198,8 +197,7 @@ function start(args, file, resume, light, tree) {
     data.light = light;
     if (tree) data.tree = tree;
     for (const member of data.members) {
-      member.model = (member.name === 'mechanical' ? models.light : models.main) || 'Codex default';
-      if (member.effort === 'max') member.effort = 'xhigh';
+      Object.assign(member, reviewRoute(member.name, member, args.class));
     }
     if (current(original) !== previous || current(result) !== before) throw new Error('Review output changed during the run.');
     const next = digest(JSON.stringify(data, null, 2) + '\n');

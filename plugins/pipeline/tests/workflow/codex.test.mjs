@@ -308,3 +308,25 @@ test('checkout review pins the submitted diff to the supplied Git tree', t => {
   assert.equal(wave.status, 0, wave.stderr);
   assert.equal(read('review-result.json').tree, tree);
 });
+
+test('Codex routes actual CLI calls and reports the same models for the review lenses', t => {
+  const { args, run, read, file } = fixture(t);
+  Object.assign(args, { class: 'L', security_path: true });
+  const result = run([], { PIPELINE_CODEX_MODEL: '', PIPELINE_CODEX_LIGHT_MODEL: '' });
+  assert.equal(result.status, 0, result.stderr);
+  const receipts = readFileSync(file('.review-codex/usage.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const expected = {
+    'lens-a': ['gpt-6.3-astra', 'high'],
+    'lens-b': ['gpt-6.2-sol', 'xhigh'],
+    'lens-c': ['gpt-6.3-astra', 'high'],
+    mechanical: ['gpt-6.1-terra', 'medium'],
+  };
+  for (const [label, pair] of Object.entries(expected)) {
+    const member = read('review-result.json').members.find(m => m.name === label);
+    const call = receipts.find(c => c.label === label);
+    assert.deepEqual([member.model, member.effort], pair);
+    assert.deepEqual([call.model, call.effort], pair);
+  }
+  const verify = receipts.find(c => c.label.startsWith('verify '));
+  assert.deepEqual([verify.model, verify.effort], ['gpt-6.2-sol', 'xhigh']);
+});

@@ -131,9 +131,10 @@ argument file until triage is over. When inputs or triage change, start in a fre
 
 Pass `--tree=<git-tree-id>` to verify the diff against the checkpoint. The runner holds a per-checkout
 review lock and rejects changed inputs. For class S edits to existing prose, `--light` retains lens B,
-verification and mechanical checks while skipping the native pass. Set `PIPELINE_CODEX_MODEL` for the
-primary model, `PIPELINE_CODEX_LIGHT_MODEL` for mechanical checks, formatting and grouping, or
-`PIPELINE_CODEX_MAX_CALLS` to cap actual CLI calls per invocation. Unset model choices inherit the profile.
+verification and mechanical checks while skipping the native pass. Lenses A and C and native review use Astra 6.3. B, delta and verification use Sol 6.2.
+Mechanical checks, formatting and grouping use Terra 6.1. Set `PIPELINE_CODEX_MODEL` for all passes,
+`PIPELINE_CODEX_LIGHT_MODEL` for mechanical checks, formatting and grouping, or
+`PIPELINE_CODEX_MAX_CALLS` to cap actual CLI calls per invocation.
 
 Use `python3 bin/install-codex.py --hooks` to add the two user-level Codex handlers for `apply_patch`.
 Review them with `/hooks`. They protect the review lock and generated regions, check the architecture
@@ -142,7 +143,7 @@ references and debt rules, and lint PHP after a patch. Shell writes and other ed
 Record phase boundaries with `pipeline-run mark <scratch> <phase>` in a private directory outside the
 checkout. Run `pipeline-run report <scratch> --finish` once at the end. Store wave and delta directories
 inside it to include ephemeral CLI usage. Unknown models show up as unpriced tokens. The API estimate
-uses the Standard GPT-6.3 Astra text rates, including the long-context threshold, and cannot measure
+uses Standard text rates for GPT-6.3 Astra, GPT-6.2 Sol and GPT-6.1 Terra, including the long-context threshold, and cannot measure
 a subscription balance. Use `pipeline-run gate <scratch> <name> --runtime <fingerprint> -- <command>`
 to reuse successful deterministic checks. Include tool and external dependency versions in the fingerprint.
 Omit `--runtime` for a fresh run, especially for databases and external services.

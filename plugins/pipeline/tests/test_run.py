@@ -98,3 +98,16 @@ class PipelineRunTest(unittest.TestCase):
         self.invoke("gate", "unit", "--runtime", "pinned", "--", sys.executable, "-c",
                     "open('new-file', 'w').write('changed')", status=1)
         self.assertFalse((self.scratch / "unit.receipt.json").exists())
+
+    def test_sol_and_terra_prices_include_cache_hits_and_long_context(self):
+        self.invoke("mark", "review")
+        host = self.scratch / ".review-codex"
+        host.mkdir()
+        rows = [dict(started_ms=1797069601000, model=model, phase="Wave",
+                     usage=[dict(input_tokens=size, cached_input_tokens=100000, output_tokens=10000)])
+                for model, size in (("gpt-6.2-sol", 200000), ("gpt-6.1-terra", 300000))]
+        (self.scratch / "phases.jsonl").write_text('{"thread":"root","phase":"review","at":1000}\n')
+        (host / "usage.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+        report = json.loads(self.invoke("report"))
+        self.assertAlmostEqual(report["usd_estimate"], .31 + .485)
+        self.assertEqual(report["unpriced_tokens"], 0)

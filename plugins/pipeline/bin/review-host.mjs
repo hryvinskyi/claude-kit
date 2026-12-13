@@ -30,9 +30,24 @@ export function hold(checkout) {
 }
 
 export const models = {
-  main: process.env.PIPELINE_CODEX_MODEL || '',
-  light: process.env.PIPELINE_CODEX_LIGHT_MODEL || process.env.PIPELINE_CODEX_MODEL || '',
+  main: process.env.PIPELINE_CODEX_MODEL || 'gpt-6.3-astra',
+  routine: process.env.PIPELINE_CODEX_MODEL || 'gpt-6.2-sol',
+  light: process.env.PIPELINE_CODEX_LIGHT_MODEL || process.env.PIPELINE_CODEX_MODEL || 'gpt-6.1-terra',
 };
+
+export function reviewRoute(label, options, size) {
+  const name = label.split(' ')[0];
+  const effort = options.effort === 'max' ? 'xhigh' : options.effort;
+  if (name === 'mechanical' || name === 'result') return { model: models.light, effort: 'medium' };
+  if (name === 'verify') {
+    // The shared workflow selects its strong tier for L and critical batches.
+    return { model: models.routine, effort: options.model === 'opus' ? 'xhigh' : 'medium' };
+  }
+  if (name === 'lens-b' || name.startsWith('delta-')) {
+    return { model: models.routine, effort: name === 'lens-b' && size === 'S' ? 'high' : 'xhigh' };
+  }
+  return { model: models.main, effort };
+}
 
 export function meter(checkout, path) {
   const calls = [];

@@ -102,3 +102,34 @@ class CodexInstall(unittest.TestCase):
             self.assertIn("pipeline-run gate", text)
             self.assertNotIn('model: "opus"', text)
         self.assertIn("--light", (self.skills / "pipeline-review/SKILL.md").read_text())
+
+    def test_codex_routes_have_explicit_defaults_and_task_overrides(self):
+        self.run_installer()
+        for role, model, effort in (
+            ("feature-implementer", "gpt-6.2-sol", "high"),
+            ("feature-implementer-routine", "gpt-6.2-sol", "medium"),
+            ("feature-implementer-strong", "gpt-6.2-sol", "xhigh"),
+            ("feature-implementer-escalation", "gpt-6.3-astra", "high"),
+            ("devils-advocate-m", "gpt-6.2-sol", "high"),
+            ("code-reviewer-ac", "gpt-6.3-astra", "high"),
+            ("code-reviewer-s", "gpt-6.2-sol", "high"),
+            ("finding-verifier-strong", "gpt-6.2-sol", "xhigh"),
+            ("feature-contract-writer", "gpt-6.3-astra", "high"),
+            ("devils-advocate", "gpt-6.3-astra", "high"),
+            ("code-reviewer", "gpt-6.2-sol", "xhigh"),
+            ("finding-verifier", "gpt-6.2-sol", "medium"),
+            ("test-judge", "gpt-6.2-sol", "high"),
+            ("wiki-updater", "gpt-6.1-terra", "medium"),
+        ):
+            text = (self.agents / (role + ".toml")).read_text()
+            self.assertIn(f'model = "{model}"', text)
+            self.assertIn(f'model_reasoning_effort = "{effort}"', text)
+            self.assertNotRegex(text, r"(?i)\b(opus|sonnet)\b")
+        feature = (self.skills / "pipeline-feature/SKILL.md").read_text()
+        self.assertIn("feature-implementer-strong (gpt-6.2-sol xhigh)", feature)
+        self.assertIn("feature-implementer-routine (gpt-6.2-sol medium)", feature)
+        self.assertIn("feature-implementer-escalation (gpt-6.3-astra high)", feature)
+        self.assertNotIn("Inherit the configured model", feature)
+        self.assertIn("exact agent_type from the Codex routes", feature)
+        self.assertIn("**M:** `devils-advocate-m`", feature)
+        self.assertNotIn("explicit model and reasoning_effort", feature)
