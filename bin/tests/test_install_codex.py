@@ -47,6 +47,24 @@ class CodexInstall(unittest.TestCase):
         self.assertTrue((self.agents / "wiki-updater.toml").is_file())
         self.assertIn("Read my draft", (self.agents / "project-editor.toml").read_text())
 
+    def test_ui_pass_uses_the_installed_skill_before_implementation_and_code_review(self):
+        self.run_installer()
+        skill = self.skills / "ui-design/SKILL.md"
+        source = Path(__file__).resolve().parents[2] / "plugins/pipeline"
+        self.assertEqual(skill.resolve(), source / "skills/ui-design/SKILL.md")
+        self.assertTrue(skill.is_file())
+        for command, plan, verify in (("feature", 1, 5), ("bug-fix", 3, 4)):
+            with self.subTest(command=command):
+                rendered = (self.skills / f"pipeline-{command}/SKILL.md").read_text()
+                original = (source / f"commands/{command}.md").read_text()
+                for body, root, review in ((rendered, str(source), "$pipeline-review"),
+                                           (original, "${CLAUDE_PLUGIN_ROOT}", "/pipeline:review")):
+                    phases = re.split(r"^## Phase [0-9]+ ", body, flags=re.MULTILINE)[1:]
+                    ref = f"`{root}/skills/ui-design/SKILL.md`"
+                    self.assertIn(ref, phases[plan])
+                    check = phases[verify]
+                    self.assertLess(check.index(ref), check.index(f"Run `{review}`"))
+
     def test_updates_its_own_outputs_and_keeps_user_edits(self):
         self.run_installer()
         role = self.agents / "project-editor.toml"

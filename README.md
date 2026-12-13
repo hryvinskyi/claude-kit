@@ -114,6 +114,34 @@ re-points the shims when run from another clone, never replaces a file or a link
 and `--check` reports without writing. `--plugins vault,…` limits it to the shims of those plugins. Callers outside Claude Code use those paths; git's merge-driver
 configuration names the `vault-merge` shim.
 
+### Visual design in the pipeline
+
+On web UI changes, `/pipeline:feature` and `/pipeline:bug-fix` (Codex `$pipeline-feature`
+and `$pipeline-bug-fix`) load [ui-design](plugins/pipeline/skills/ui-design/SKILL.md).
+It carries the project's design decisions into implementation, then checks the rendered
+result before code review. A bug fix uses the reproduction as its starting point. Changes
+with no visible effect skip this work.
+
+The kit uses [Interface Design](https://github.com/Dammyjay93/interface-design#installation)
+and [Impeccable](https://github.com/pbakaus/impeccable#installation) when available.
+To install both separately for Claude Code and Codex, run the following commands.
+
+```sh
+npx skills add https://github.com/Dammyjay93/interface-design --skill interface-design --agent claude-code -g
+npx skills add https://github.com/Dammyjay93/interface-design --skill interface-design --agent codex -g
+npx impeccable install --providers=claude,codex --scope=global --no-hooks
+```
+
+Keep each host's own Impeccable build. The pipeline needs no additional hooks.
+Start a fresh session after installing.
+
+Interface Design guides product layout. The integrated pass uses Impeccable's critique
+rubric, detector and polish guidance, with screenshots and an interaction check at the
+affected sizes. It keeps evidence outside the checkout. For a full scored critique, run
+`/impeccable critique <target>` or `$impeccable critique <target>` separately. A missing
+helper leaves the manual checks in place. If the screen cannot be inspected, the report
+identifies the unverified states.
+
 ### Reviewing in Codex
 
 After updating the shims and skills, start a new session and invoke `$pipeline-review` with the range or diff.
