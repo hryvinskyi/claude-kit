@@ -6,11 +6,16 @@
 # context: keep it tiny.
 #
 # Defers to the project: if the repo defines its own SessionStart hook (a
-# brief of its own), or the vault keeps no board, no brief is printed here.
+# brief of its own), or the vault keeps no board and the checkout does not
+# keep its work items in yw, no brief is printed here. A checkout that uses yw
+# gets the brief without board rows: its work items are read with `yw ready`.
 # What this plugin's session end did to the vault still reaches the session
 # start then — the clone's fast-forward and the outcome lines (a conflict
 # branch, a failed commit, held files, the inbox) — unless the project ends
 # sessions with a hook of its own, in which case the session end never ran.
+# A declared vault directory that does not exist (a vault repository not
+# cloned yet) is no vault: it gets no brief, and the session end did nothing
+# to it, so nothing of it is printed either.
 
 set -u
 
@@ -18,8 +23,10 @@ set -u
 PLUGIN_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 # Vault resolution lives in ONE place: bin/find-vault.sh (declared
-# `Knowledge-base directory:` line, else a unique To DO.md + Decisions/ dir at
-# depth 1 or under .claude/). None or ambiguous -> nothing to brief.
+# `Knowledge-base directory:` line, which it prints whether the directory exists
+# or not, else a unique To DO.md + Decisions/ dir at depth 1 or under .claude/).
+# A vault without a board file is found only through its declaration.
+# None or ambiguous -> nothing to brief.
 VAULT=$("$PLUGIN_ROOT/bin/find-vault.sh" 2>/dev/null) || exit 0
 [ -z "$VAULT" ] && exit 0
 BOARD="$VAULT/To DO.md"
@@ -36,9 +43,21 @@ project_briefs() {
 sys.exit(0 if vaultlib.project_owns(Path.cwd(), "SessionStart") else 1)' "$PLUGIN_ROOT/bin" 2>/dev/null
 }
 
-# Project ships its own SessionStart brief, or there is no board -> no brief of
-# ours, only what the session end left.
-if project_briefs || [ ! -f "$BOARD" ]; then
+# Whether yw governs this directory, as yw's client answers it (vaultlib.uses_yw: a .yw.toml or
+# .dibs.toml in it or a parent up to the top of the repository; in a linked worktree with none of
+# its own, at the top of the main checkout). Without python3 nothing can answer, so the board stays
+# the source.
+checkout_uses_yw() {
+    command -v python3 >/dev/null 2>&1 || return 1
+    python3 -I -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import vaultlib
+sys.exit(0 if vaultlib.uses_yw(Path.cwd()) else 1)' "$PLUGIN_ROOT/bin" 2>/dev/null
+}
+if checkout_uses_yw; then USES_YW=1; else USES_YW=""; fi
+
+# Project ships its own SessionStart brief, or there is no board and no yw -> no brief of ours,
+# only what the session end left. No vault directory at all -> no brief, and the session end
+# left nothing: the outcome finds no vault (vaultlib.locate answers None) and prints nothing.
+if project_briefs || [ ! -d "$VAULT" ] || { [ ! -f "$BOARD" ] && [ -z "$USES_YW" ]; }; then
     if command -v python3 >/dev/null 2>&1 && [ -z "${CLAUDE_NO_VAULT_TOOLS:-}" ]; then
         python3 "$PLUGIN_ROOT/bin/session_capture.py" --outcome 2>/dev/null
     fi
@@ -54,18 +73,21 @@ if command -v python3 >/dev/null 2>&1 && [ -z "${CLAUDE_NO_VAULT_TOOLS:-}" ]; th
     python3 "$PLUGIN_ROOT/bin/session_capture.py" --update 2>/dev/null
 fi
 
-ITEMS=$(awk '
-  /^## Now$/  { s = 1; next }
-  /^## Next$/ { s = 2; next }
-  /^## /      { s = 0 }
-  s == 1 && /^- \[ \]/ && m < 8  { m++; print "[NOW]  " substr($0, 7) }
-  s == 2 && /^- \[ \]/ && n < 3  { n++; print "[NEXT] " substr($0, 7) }
-' "$BOARD" | cut -c1-200)
-if [ -n "$ITEMS" ]; then
-    echo "$ITEMS"
-else
-    # Board uses its own section scheme — surface its shape instead of nothing.
-    echo "[BOARD] sections: $(grep -E '^## ' "$BOARD" | sed 's/^## //' | head -4 | paste -sd '·' -)"
+# Board rows: never in a yw checkout, where the work items are not kept in a file.
+if [ -z "$USES_YW" ]; then
+    ITEMS=$(awk '
+      /^## Now$/  { s = 1; next }
+      /^## Next$/ { s = 2; next }
+      /^## /      { s = 0 }
+      s == 1 && /^- \[ \]/ && m < 8  { m++; print "[NOW]  " substr($0, 7) }
+      s == 2 && /^- \[ \]/ && n < 3  { n++; print "[NEXT] " substr($0, 7) }
+    ' "$BOARD" | cut -c1-200)
+    if [ -n "$ITEMS" ]; then
+        echo "$ITEMS"
+    else
+        # Board uses its own section scheme — surface its shape instead of nothing.
+        echo "[BOARD] sections: $(grep -E '^## ' "$BOARD" | sed 's/^## //' | head -4 | paste -sd '·' -)"
+    fi
 fi
 
 last_journal=$(ls -1 "$VAULT/Journal/"*.md 2>/dev/null | sort | tail -1)
@@ -106,5 +128,9 @@ if [ -x "$QUEUE" ] && [ -z "${CLAUDE_NO_VAULT_TOOLS:-}" ] && command -v node >/d
     fi
 fi
 
-echo "(Board: $BOARD · commands: /vault:todo /vault:decision /vault:journal /vault:wiki-sync)"
+if [ -n "$USES_YW" ]; then
+    echo "(Work items: yw ready · commands: /vault:decision /vault:journal /vault:wiki-sync)"
+else
+    echo "(Board: $BOARD · commands: /vault:todo /vault:decision /vault:journal /vault:wiki-sync)"
+fi
 exit 0

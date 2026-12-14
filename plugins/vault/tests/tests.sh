@@ -65,6 +65,18 @@ rm -f "$TMP/out/proj/CLAUDE.md"
 OUT=$("$FV" "$TMP/out/proj" 2>&1); CODE=$?
 [ "$CODE" -eq 1 ] && [ -z "$OUT" ] && ok || ko "find-vault: fallback followed a link out of the root (exit $CODE, '$OUT')"
 
+# The fallback needs a board: Decisions/ with Journal/ is any project's record of decisions (ADRs
+# beside a changelog, a nested repository), and is no vault even where yw keeps the work items.
+mkdir -p "$TMP/p9/docs/Decisions" "$TMP/p9/docs/Journal"; : > "$TMP/p9/.yw.toml"
+"$FV" "$TMP/p9" >/dev/null 2>&1; [ $? -eq 1 ] && ok || ko "find-vault: Decisions/ with Journal/ and no board taken for a vault"
+# A vault without a board file is found through its declaration.
+mkdir -p "$TMP/p11/kb/Decisions" "$TMP/p11/kb/Journal"
+printf 'Knowledge-base directory: `kb/`\n' > "$TMP/p11/CLAUDE.md"
+[ "$("$FV" "$TMP/p11")" = "kb" ] && ok || ko "find-vault: a declared vault without a board file is not found"
+# Decisions/ alone is no vault: any project may have a folder of that name.
+mkdir -p "$TMP/p10/docs/Decisions"
+"$FV" "$TMP/p10" >/dev/null 2>&1; [ $? -eq 1 ] && ok || ko "find-vault: Decisions/ alone taken for a vault"
+
 # ---------- session_brief.sh ----------
 SB="$H/session_brief.sh"
 OUT=$(cd "$TMP/p1" && "$SB")
@@ -95,6 +107,33 @@ OUT=$(cd "$TMP/p1" && CLAUDE_NO_VAULT_TOOLS=1 "$SB")
 case "$OUT" in *"[VAULT]"*) ko "brief: CLAUDE_NO_VAULT_TOOLS should silence the vault tools" ;; *) ok ;; esac
 OUT=$(cd "$TMP/p1" && "$SB")
 case "$OUT" in *"[BOARD QUEUE]"*) ko "brief: board queue line without an origin remote" ;; *) ok ;; esac
+
+# A checkout that keeps its work items in yw gets no board rows and no mention of a board, whether the
+# vault still holds a board file or not, and the client file may sit above the project.
+mkvault "$TMP/y1/proj" "kb"
+: > "$TMP/y1/.yw.toml"
+OUT=$(cd "$TMP/y1/proj" && "$SB")
+case "$OUT" in
+  *"Knowledge-vault brief (kb/)"*) case "$OUT" in *"[NOW]"*|*"[NEXT]"*|*"[BOARD]"*|*"To DO.md"*) ko "brief: a yw checkout was shown its board" ;; *) ok ;; esac ;;
+  *) ko "brief: a yw checkout got no brief" ;;
+esac
+mkdir -p "$TMP/y2/kb/Decisions" "$TMP/y2/kb/Journal"
+: > "$TMP/y2/.yw.toml"
+printf 'Knowledge-base directory: `kb/`\n' > "$TMP/y2/CLAUDE.md"
+printf 'x' > "$TMP/y2/kb/Journal/2026-01-01 work.md"
+OUT=$(cd "$TMP/y2" && "$SB" 2>&1); CODE=$?
+case "$OUT" in
+  *"Knowledge-vault brief (kb/)"*"[JOURNAL]  latest: 2026-01-01 work"*) [ "$CODE" -eq 0 ] && ok || ko "brief: a yw checkout without a board file failed ($CODE)" ;;
+  *) ko "brief: a yw checkout without a board file printed no brief: $OUT" ;;
+esac
+# A declared vault that is not there yet (a fresh worktree before the vault is cloned) gets no brief.
+mkdir -p "$TMP/y3"; : > "$TMP/y3/.yw.toml"
+printf 'Knowledge-base directory: `kb/`\n' > "$TMP/y3/CLAUDE.md"
+OUT=$(cd "$TMP/y3" && "$SB" 2>&1); CODE=$?
+case "$OUT" in
+  *"Knowledge-vault brief"*) ko "brief: a declared vault that does not exist was briefed: $OUT" ;;
+  *) [ "$CODE" -eq 0 ] && ok || ko "brief: a declared vault that does not exist failed ($CODE)" ;;
+esac
 
 # A vault that is a repository of its own is brought up to date before the board is read: a row
 # another member pushed is on the brief of the session that starts next.

@@ -273,6 +273,72 @@ def unfinished(clone: Path, shown: str) -> Optional[str]:
     return None
 
 
+# The files that put a directory under yw, the work-item tracker; the older client's name is still read.
+YW_CLIENT_FILES = (".yw.toml", ".dibs.toml")
+
+
+def uses_yw(start: Union[str, Path]) -> bool:
+    """Whether yw governs a directory, answered the way yw's own client answers it.
+
+    The walk goes from `start` upward. A directory holding a client file (a regular file) is governed.
+    Otherwise, where the directory's `.git` is a file — the top of a linked worktree — the answer is
+    whether the top of the repository's main checkout holds a client file. Where `.git` is anything
+    else, the top of a repository has been reached and nothing is governed: a file above a
+    repository, in a folder of clones or the home directory, governs nothing inside it. Only with no
+    `.git` on the way does the walk go on to `/`. A path that cannot be examined counts as absent, and
+    a worktree whose repository cannot be read is not governed. Where this holds, work items live in
+    yw and no board file is kept.
+    """
+    here = Path(start).absolute()
+    for directory in (here, *here.parents):
+        if _holds_client_file(directory):
+            return True
+        dot_git = str(directory / ".git")
+        if os.path.isfile(dot_git):
+            main = _main_checkout(directory)
+            return main is not None and _holds_client_file(main)
+        if os.path.exists(dot_git):
+            return False
+    return False
+
+
+def _holds_client_file(directory: Path) -> bool:
+    return any(os.path.isfile(str(directory / name)) for name in YW_CLIENT_FILES)
+
+
+def _main_checkout(work_tree: Path) -> Optional[Path]:
+    """The top of the main checkout of the linked worktree at `work_tree`, read from git's own files.
+
+    `.git` names the worktree's git directory (`gitdir: <path>`, relative to the work tree), whose
+    `commondir` names the repository's shared directory (relative to the git directory). The main
+    checkout is the directory that shared directory lies in, when its own `.git` is that directory;
+    None otherwise — a bare repository, a submodule, a file that names nothing.
+    """
+    line = _first_line(work_tree / ".git")
+    gitdir = line[len("gitdir:"):].strip() if line.startswith("gitdir:") else ""
+    if not gitdir:
+        return None
+    git_dir = Path(os.path.normpath(work_tree / gitdir))
+    named = _first_line(git_dir / "commondir")
+    if not named:
+        return None
+    common = Path(os.path.normpath(git_dir / named))
+    main = common.parent
+    own = str(main / ".git")
+    same = os.path.isdir(own) and os.path.realpath(own) == os.path.realpath(str(common))
+    return main if same else None
+
+
+def _first_line(path: Path) -> str:
+    """The first line of a small file, stripped; empty when the file is empty or cannot be read."""
+    try:
+        with open(str(path), "rb") as handle:
+            lines = handle.read(64 * 1024).decode("utf-8").splitlines()
+    except (OSError, ValueError):
+        return ""
+    return lines[0].strip() if lines else ""
+
+
 def project_owns(root: Path, event: str) -> bool:
     """Whether the project runs a hook of its own at an event, which the global tools then leave to it.
 

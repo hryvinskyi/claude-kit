@@ -1540,7 +1540,9 @@ def main() -> int:
             "the change is fixed "
             "in the change, never marked for later and never silenced. Fix it now; if it is "
             "outside the blast radius, leave the code as it was and name the debt in your "
-            "final message and on the vault's TODO board instead.",
+            "final message and on the vault's TODO board instead (where the checkout uses yw, "
+            "a `.yw.toml` or `.dibs.toml` in the directory or a parent up to the repository's top, "
+            "or at the top of the main checkout for a linked worktree: `yw new` with a reason).",
             file=sys.stderr,
         )
         return 2

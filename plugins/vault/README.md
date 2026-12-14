@@ -20,16 +20,25 @@ list, a prompt hook or one with no command, the word elsewhere in the file, or a
 valid JSON leaves the event to this plugin, and so does a hook in the git-ignored
 `.claude/settings.local.json`, which is one person's (a sound, a status line) and not the project's.
 One thing crosses that line: where this plugin's session end runs, what it did reaches the next
-session start. A project that briefs its own session start, or a vault with no `To DO.md`, still gets the
-vault's fast-forward and the session end's outcome lines — a conflict branch, a failed commit, files
+session start. A project that briefs its own session start, or a vault with no `To DO.md` in a checkout that does not use yw,
+still gets the vault's fast-forward and the session end's outcome lines — a conflict branch, a failed commit, files
 held back, the inbox (`vault-capture --outcome`) — and nothing else of the brief. A project that also
-ends its own sessions gets none of it.
+ends its own sessions gets none of it. A declared vault directory that does not exist yet gets no brief
+and nothing from the session end: there is no vault to bring up to date.
 
 ## Finding the vault
 
 One rule, in `bin/find-vault.sh`: a `Knowledge-base directory: \`<dir>/\`` line in the project's
 `CLAUDE.md` or `AGENTS.md`, otherwise a unique directory holding `To DO.md` and `Decisions/`, at
-depth 1 or under `.claude/`. Exit 0 found, 1 none, 2 ambiguous.
+depth 1 or under `.claude/`. A vault without a board file is found only through its declaration.
+Exit 0 found, 1 none, 2 ambiguous.
+
+Where a `.yw.toml` (or the older client's `.dibs.toml`) governs the directory, work items live in yw. As yw's
+client finds it (`vaultlib.uses_yw`), the file counts in the directory or a parent up to the repository's top
+(the first directory that holds `.git`); in a linked worktree with none of its own, at the top of the main
+checkout (`git rev-parse --git-common-dir`, its parent). There the brief prints no board rows
+and points to `yw ready`, `/vault:todo` says so and changes nothing, and the follow-ups of `/vault:journal` and
+`vault:wiki-updater` are `yw new` instead of a board row.
 
 A vault is a directory strictly inside the project. A declaration that is empty, names the project
 root (`./`), is absolute, has a `..` component, or leads out of the project through a symbolic link
