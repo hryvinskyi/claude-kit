@@ -133,6 +133,9 @@ RUN_GUIDE = """
 
 Use one private scratch directory outside the checkout per run. At the start and each phase transition,
 run `pipeline-run mark <scratch> <phase-name>`. Keep nested review directories under the same scratch root.
+On the first mark add `--pipeline PIPELINE_KIND` and, when available, `--task <short-ticket-id>`.
+Use only short identifiers, never task text. Mark `approval` immediately before waiting for a user decision
+and mark the resumed phase when the reply arrives. Finishing archives metrics locally outside the checkout.
 The coordinator alone marks phases. Use the same root after a restart. Mark the resumed phase. Only the outer coordinator finishes the run.
 For the final report run `pipeline-run report <scratch> --finish` once, after all child processes finish. Include elapsed time, token counts, unknown
 usage and estimated API cost by phase. Supply `--cli-model` only if the CLI profile model is known.
@@ -200,7 +203,7 @@ eligible. Preserve project requirements, the acceptance check and the independen
     body = body.replace("planning, adversarial review, and final verification stay in this session",
                         "planning and final verification stay in this session")
     body = body.replace('with `effort: "high"`, since a running agent', 'using agent_type feature-implementer-escalation, since a running agent')
-    return RUN_GUIDE + body
+    return RUN_GUIDE.replace("PIPELINE_KIND", name[len("pipeline-"):]) + body
 
 
 def install_hooks(home, check):

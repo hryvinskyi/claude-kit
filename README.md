@@ -176,6 +176,43 @@ a subscription balance. Use `pipeline-run gate <scratch> <name> --runtime <finge
 to reuse successful deterministic checks. Include tool and external dependency versions in the fingerprint.
 Omit `--runtime` for a fresh run, especially for databases and external services.
 
+### Local pipeline statistics
+
+The first mark accepts `--pipeline feature --task issue-42` and infers the project from the
+checkout directory. Use short identifiers only. Mark `approval`, `waiting` or `wait-user` at
+the start of a pause and mark the next phase when work resumes. Active time is elapsed time
+outside those phases. Worker seconds can overlap and are reported separately.
+
+`report --finish` archives the first snapshot in `~/.local/share/pipeline-stats/runs.sqlite3`.
+Set `XDG_DATA_HOME` to change the data root or `PIPELINE_STATS_DIR` to choose an exact folder.
+Keep that folder outside Git. Only identifiers, timestamps and aggregate measurements are retained.
+The archive contains no transcript, command output or prompt fields. To backfill a finished
+directory while its source logs still exist, use `pipeline-run report <scratch> --archive
+--project shop --pipeline feature --task issue-42`. Repeated imports leave the first snapshot intact.
+
+```sh
+pipeline-run stats --by month
+pipeline-run stats --by project --since 2026-01-01 --before 2027-01-01
+pipeline-run stats --by phase --pipeline feature
+pipeline-run stats --by model --project shop
+pipeline-run stats --by role --task issue-42
+pipeline-run stats --by run --source claude
+```
+
+JSON summaries assign each run to its local start date. Weeks begin on Monday. Costs cover
+priced tokens only. Check unpriced tokens, missing usage and missing threads before comparing runs.
+Cache percentage counts cached reads as a share of all input tokens.
+
+Codex is the default source. For Claude Code, add `--source claude --thread <session-id>`
+to the first mark. The reader uses `CLAUDE_CONFIG_DIR` or `~/.claude`, including subagent logs.
+Pass a new thread when resuming in a different session. Other tools can set
+`--source <tool-id> --thread <run-id>` and append one record per call to `<scratch>/usage.jsonl`.
+Use epoch milliseconds, inclusive input counts and an empty usage list for unknown usage.
+
+```json
+{"started_ms":1797230504000,"phase":"work","model":"example","label":"worker","elapsed_ms":500,"usage":[{"input_tokens":100,"cached_input_tokens":80,"output_tokens":5}]}
+```
+
 ## The decision model
 
 `pipeline-decide` asks a decision model — an endpoint serving the systemone API, which answers typed
