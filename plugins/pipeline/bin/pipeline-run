@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure a pipeline run or reuse a successful, deterministic check within its private scratch directory."""
 import argparse
+import sqlite3
 import datetime
 import hashlib
 import json
@@ -12,6 +13,8 @@ import sys
 import time
 from collections import Counter, defaultdict
 from bisect import bisect_right
+
+import pipeline_stats
 
 
 def records(path, kind=None):
@@ -34,6 +37,8 @@ def append(path, row):
 
 def sessions(home, roots, since):
     """Follow parent ids, including forks with a second session_meta from the parent."""
+    if not roots:
+        return
     children = defaultdict(list)
     files = {}
     for folder in ("sessions", "archived_sessions"):
@@ -43,13 +48,13 @@ def sessions(home, roots, since):
             first = next(records(path, "session_meta"), None)
             if first:
                 meta = first["payload"]
-                files[meta["id"]] = path
+                files[meta["id"]] = path, meta.get("agent_role"), meta.get("agent_path")
                 children[meta.get("parent_thread_id")].append(meta["id"])
     todo = list(roots)
     while todo:
         thread = todo.pop()
         if thread in files:
-            yield thread, files.pop(thread)
+            yield thread, *files.pop(thread)
             todo.extend(children[thread])
 
 
@@ -69,11 +74,44 @@ def account(total, usage, model):
         total["unpriced_tokens"] += inp + out
 
 
-def report(scratch, fallback, finish=False):
+def claude_usage(roots, marks, times, until, found, details):
+    """Claude Code can repeat a message across content blocks. Keep the final usage once."""
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    messages = {}
+    for thread in roots:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", thread):
+            raise ValueError("Invalid Claude session identifier")
+        for transcript in (home / "projects").glob("*/" + thread + ".jsonl"):
+            found.add(thread)
+            for path in [transcript, *transcript.with_suffix("").glob("subagents/agent-*.jsonl")]:
+                for event in records(path):
+                    if event.get("type") != "assistant" or event.get("sessionId", thread) != thread:
+                        continue
+                    message = event["message"]
+                    usage = message.get("usage")
+                    if not usage or not message.get("id"):
+                        continue
+                    stamp = datetime.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp()
+                    if times[0] <= stamp < until:
+                        agent = "coordinator" if path == transcript else path.stem
+                        messages[message["id"]] = stamp, agent, message.get("model"), usage
+    for stamp, agent, model, usage in messages.values():
+        cached = usage.get("cache_read_input_tokens", 0)
+        writes = usage.get("cache_creation_input_tokens", 0)
+        phase = marks[bisect_right(times, stamp) - 1]["phase"]
+        role = "coordinator" if agent == "coordinator" else "subagent"
+        account(details[phase, model, agent, role],
+                dict(input_tokens=usage["input_tokens"] + cached + writes, cached_input_tokens=cached,
+                     cache_write_input_tokens=writes, output_tokens=usage["output_tokens"]), model)
+
+
+def report(scratch, fallback, finish=False, archive=False, pipeline=None, task=None, project=None):
     marks = list(records(scratch / "phases.jsonl"))
     if not marks:
         raise ValueError("No phases recorded. Use pipeline-run mark first.")
     cutoff = scratch / "finished"
+    if archive and not cutoff.exists():
+        raise ValueError("Only completed runs can be archived")
     if finish and not cutoff.exists():
         cutoff.write_text(str(time.time()))
     until = float(cutoff.read_text()) if cutoff.exists() else time.time()
@@ -86,7 +124,13 @@ def report(scratch, fallback, finish=False):
     seen = set()
     found = set()
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-    for thread, path in sessions(home, roots, times[0]):
+    details = defaultdict(Counter)
+    source = marks[0].get("source", "codex")
+    if source == "claude":
+        claude_usage(roots, marks, times, until, found, details)
+    for thread, path, role, agent_path in sessions(home, roots if source == "codex" else (), times[0]):
+        agent = "coordinator" if thread in roots else (agent_path or "subagent").split("/")[-1]
+        role = "coordinator" if thread in roots else role or "subagent"
         found.add(thread)
         for event in records(path, "token_usage_record"):
             item = event["payload"]
@@ -100,17 +144,27 @@ def report(scratch, fallback, finish=False):
             if key in seen:
                 continue
             seen.add(key)
-            account(totals[marks[index]["phase"]], item["usage"], item["model"])
-    for path in scratch.rglob(".review*-codex/usage.jsonl"):
+            phase = marks[index]["phase"]
+            account(details[phase, item["model"], agent, role], item["usage"], item["model"])
+    receipts = list(scratch.rglob(".review*-codex/usage.jsonl"))
+    if source not in ("codex", "claude") and (scratch / "usage.jsonl").is_file():
+        receipts.append(scratch / "usage.jsonl")
+        found.update(roots)
+    for path in receipts:
         for row in records(path):
             if not times[0] * 1000 <= row["started_ms"] < until * 1000:
                 continue
-            total = totals["cli/" + path.parent.name[1:-6] + "/" + row["phase"]]
+            phase = row["phase"] if path.parent == scratch else "cli/" + path.parent.name[1:-6] + "/" + row["phase"]
+            total = details[phase, row["model"] or fallback, (row.get("label") or "cli").replace(" ", "-").replace("/", "-"), "cli"]
             total.update(cli_calls=1, worker_seconds=row.get("elapsed_ms", 0) / 1000)
             if not row["usage"]:
                 total["missing_usage"] += 1
             for usage in row["usage"]:
                 account(total, usage, row["model"] or fallback)
+    for (phase, _, _, _), values in details.items():
+        totals[phase].update(values)
+    if finish or archive:
+        pipeline_stats.save(marks[0], until, totals, details, len(roots - found), pipeline, task, project)
     overall = Counter(tokens=0, missing_usage=0, usd_estimate=0, unpriced_tokens=0)
     for total in totals.values():
         overall.update(total)
@@ -174,12 +228,24 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     mark = commands.add_parser("mark", help="record a phase boundary in the current thread")
     summary = commands.add_parser("report", help="summarize token_usage_record and ephemeral CLI measurements")
+    history = commands.add_parser("stats", help="summarize local completed runs as JSON")
+    history.add_argument("--by", choices=pipeline_stats.GROUPS, default="day")
+    history.add_argument("--since", type=datetime.date.fromisoformat, help="first local date, inclusive")
+    history.add_argument("--before", type=datetime.date.fromisoformat, help="local date, exclusive")
+    for cmd in (mark, summary, history):
+        cmd.add_argument("--pipeline", help="pipeline identifier")
+        cmd.add_argument("--task", help="short ticket identifier only")
+        cmd.add_argument("--project", help="project identifier (defaults to repository name at first mark)")
     check = commands.add_parser("gate", help="run a check, streaming and saving the output")
     for cmd in (mark, summary, check):
         cmd.add_argument("scratch", type=Path, help="private run directory outside the checkout")
     mark.add_argument("phase")
-    mark.add_argument("--thread", default=os.environ.get("CODEX_THREAD_ID"))
-    summary.add_argument("--finish", action="store_true", help="freeze the run end so later messages do not count")
+    mark.add_argument("--source", default="codex", help="codex, claude or a usage.jsonl producer")
+    history.add_argument("--source")
+    mark.add_argument("--thread")
+    mode = summary.add_mutually_exclusive_group()
+    mode.add_argument("--archive", action="store_true", help="import a previously finished run")
+    mode.add_argument("--finish", action="store_true", help="freeze the run end so later messages do not count")
     summary.add_argument("--cli-model", help="API estimate only for CLI calls without a recorded model")
     check.add_argument("name")
     check.add_argument("--runtime", help="enable reuse only for pure checks, identifying tools and all external inputs")
@@ -187,15 +253,29 @@ def main():
     sep = argv.index("--") if argv[:1] == ["gate"] and "--" in argv else len(argv)
     args = parser.parse_args(argv[:sep])
     os.umask(0o077)
+    if args.action == "stats":
+        return pipeline_stats.stats(args)
     args.scratch.mkdir(parents=True, exist_ok=True)
     if args.action == "mark":
-        if not args.thread:
-            parser.error("Pass --thread when CODEX_THREAD_ID is unavailable")
+        marks_file = args.scratch / "phases.jsonl"
+        first = next(records(marks_file), {}) if marks_file.exists() else {}
+        source = first.get("source", args.source)
+        thread = args.thread or (os.environ.get("CODEX_THREAD_ID") if source == "codex"
+                                 else os.environ.get("CLAUDE_SESSION_ID") if source == "claude" else None)
+        if not thread and source != "codex":
+            thread = first.get("thread")
+        if not thread:
+            parser.error("Pass --thread with the current session identifier")
         if (args.scratch / "finished").exists():
             parser.error("This run already finished. Use a new scratch directory.")
-        append(args.scratch / "phases.jsonl", dict(at=time.time(), phase=args.phase, thread=args.thread))
+        row = dict(at=time.time(), phase=args.phase, thread=thread)
+        if not first:
+            root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+            row.update(source=source, project=args.project or Path(root.stdout.strip() or os.getcwd()).name,
+                       pipeline=args.pipeline, task=args.task)
+        append(args.scratch / "phases.jsonl", row)
     elif args.action == "report":
-        report(args.scratch, args.cli_model, args.finish)
+        report(args.scratch, args.cli_model, args.finish, args.archive, args.pipeline, args.task, args.project)
     else:
         return gate(args.scratch, args.name, args.runtime, argv[sep + 1:])
 
@@ -203,5 +283,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, sqlite3.Error, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

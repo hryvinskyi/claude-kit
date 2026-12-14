@@ -165,6 +165,7 @@ class CodexInstall(unittest.TestCase):
             text = (self.skills / name / "SKILL.md").read_text()
             self.assertIn('fork_turns="none"', text)
             self.assertIn("pipeline-run mark", text)
+            self.assertIn("--pipeline " + name[len("pipeline-"):], text)
             self.assertIn("pipeline-run gate", text)
             self.assertNotIn('model: "opus"', text)
         self.assertIn("--light", (self.skills / "pipeline-review/SKILL.md").read_text())

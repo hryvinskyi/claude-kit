@@ -18,7 +18,8 @@ class PipelineRunTest(unittest.TestCase):
         self.repo = self.root / "repo"
         self.scratch = self.root / "run"
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        self.env = dict(os.environ, CODEX_THREAD_ID="root", CODEX_HOME=str(self.root))
+        self.env = dict(os.environ, CODEX_THREAD_ID="root", CODEX_HOME=str(self.root),
+                        PIPELINE_STATS_DIR=str(self.root / "stats"), CLAUDE_CONFIG_DIR=str(self.root))
 
     def invoke(self, action, *args, status=0):
         proc = subprocess.run([str(RUN), action, str(self.scratch), *args], cwd=self.repo, env=self.env,
@@ -111,3 +112,60 @@ class PipelineRunTest(unittest.TestCase):
         report = json.loads(self.invoke("report"))
         self.assertAlmostEqual(report["usd_estimate"], .31 + .485)
         self.assertEqual(report["unpriced_tokens"], 0)
+
+    def stats(self, *args):
+        return json.loads(subprocess.check_output([str(RUN), "stats", *args], env=self.env, cwd=self.repo))
+
+    def test_archive_survives_scratch_cleanup_and_deduplicates_by_run(self):
+        import shutil
+        self.invoke("mark", "approval", "--pipeline", "feature", "--task", "82")
+        first = json.loads((self.scratch / "phases.jsonl").read_text())
+        self.assertEqual(self.stats(), [])
+        self.invoke("report", "--archive", status=1)
+        (self.scratch / "phases.jsonl").write_text(json.dumps(dict(first, at=1000)) + "\n" +
+            json.dumps(dict(first, phase="implementation", at=1060)) + "\n")
+        (self.scratch / "finished").write_text("1100")
+        self.invoke("report")
+        self.assertEqual(self.stats(), [])
+        self.invoke("report", "--finish")
+        self.invoke("report", "--archive")
+        shutil.rmtree(self.scratch)
+        row, = self.stats("--by", "run", "--project", "repo", "--task", "82")
+        self.assertEqual((row["source"], row["pipeline"], row["active_seconds"], row["wait_seconds"]),
+                         ("codex", "feature", 40, 60))
+        self.assertEqual(row["runs_missing_threads"], 1)
+        self.assertEqual(self.stats("--since", "2000-01-01"), [])
+        self.assertEqual(self.stats("--by", "week")[0]["runs"], 1)
+        self.assertEqual((self.root / "stats/runs.sqlite3").stat().st_mode & 0o077, 0)
+
+    def test_claude_counts_final_message_once_including_cache_and_subagents(self):
+        self.invoke("mark", "review", "--source", "claude", "--thread", "example")
+        data = self.root / "projects/x"
+        children = data / "example/subagents"
+        children.mkdir(parents=True)
+        marks = self.scratch / "phases.jsonl"
+        marks.write_text(json.dumps(dict(json.loads(marks.read_text()), at=1000)))
+        (self.scratch / "finished").write_text("2000")
+        def message(key, output):
+            return json.dumps(dict(type="assistant", timestamp="1970-01-01T00:20:00Z", sessionId="example",
+                message=dict(id=key, model="claude-test", content="never-store-this", usage=dict(
+                    input_tokens=5, cache_creation_input_tokens=10, cache_read_input_tokens=15,
+                    output_tokens=output)))) + "\n"
+        (data / "example.jsonl").write_text(message("a", 1) + message("a", 4))
+        (children / "agent-one.jsonl").write_text(message("b", 2))
+        self.invoke("report", "--finish")
+        row, = self.stats("--by", "model", "--source", "claude")
+        self.assertEqual((row["tokens"], row["unpriced_tokens"], row["cache_pct"]), (66, 66, 50))
+        self.assertEqual(len(self.stats("--by", "agent")), 2)
+        self.assertNotIn(b"never-store-this", (self.root / "stats/runs.sqlite3").read_bytes())
+
+    def test_external_meter_and_multi_run_average(self):
+        for i in (1, 2):
+            self.scratch = self.root / str(i)
+            self.invoke("mark", "work", "--source", "other", "--thread", str(i))
+            started = json.loads((self.scratch / "phases.jsonl").read_text())["at"]
+            (self.scratch / "usage.jsonl").write_text(json.dumps(dict(started_ms=started*1000, phase="work",
+                model="gpt-6.2-sol", usage=[dict(input_tokens=i * 1000, output_tokens=0)])))
+            self.invoke("report", "--finish")
+        row, = self.stats("--by", "source")
+        self.assertEqual((row["bucket"], row["runs"], row["avg_usd_per_run"]), ("other", 2, .003))
