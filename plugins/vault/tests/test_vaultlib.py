@@ -21,6 +21,7 @@ import time
 import unittest
 import unittest.mock
 from pathlib import Path
+from typing import Optional
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
 sys.path.insert(0, str(BIN))
@@ -480,6 +481,85 @@ class OwnershipLockAndDisplayTests(StateIsolated):
             os.environ.pop("CLAUDE_NO_VAULT_TOOLS")
             os.environ.pop("CLAUDE_VAULT_NO_SPAWN")
         self.assertFalse(vaultlib.disabled())
+
+
+class UsesYwTests(unittest.TestCase):
+    """A checkout keeps its work items in yw when a client file governs the directory, found the way
+    yw's client finds it: upward to the top of the repository, and for a linked worktree with none of
+    its own, at the top of the repository's main checkout."""
+
+    def setUp(self) -> None:
+        self.top = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, str(self.top), True)
+        self.checkout = self.top / "checkout"
+        self.start = self.checkout / "vault"
+        self.start.mkdir(parents=True)
+
+    def git(self, *args: str, cwd: Optional[Path] = None) -> None:
+        """Run git on the temporary tree alone: no user or system configuration is read."""
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Alice",
+                   GIT_AUTHOR_EMAIL="alice@example.com", GIT_COMMITTER_NAME="Alice",
+                   GIT_COMMITTER_EMAIL="alice@example.com")
+        subprocess.run(["git", *args], cwd=str(cwd or self.top), env=env, capture_output=True, check=True)
+
+    def repository(self, with_file: bool) -> Path:
+        """The checkout made a repository, with a client file at its top or none."""
+        self.git("init", "-q", "-b", "main", str(self.checkout))
+        if with_file:
+            (self.checkout / ".yw.toml").write_text("")
+        return self.checkout
+
+    def worktree_beside(self, repository: Path) -> Path:
+        """A linked worktree of `repository` outside it, with a directory to start in."""
+        self.git("commit", "-q", "--allow-empty", "-m", "seed", cwd=repository)
+        worktree = self.top / "checkout-worktrees" / "feature"
+        self.git("worktree", "add", "-q", "-b", "feature", str(worktree), cwd=repository)
+        (worktree / "vault").mkdir()
+        return worktree / "vault"
+
+    def test_a_yw_file_in_the_directory_governs_it(self) -> None:
+        (self.start / ".yw.toml").write_text("")
+        self.assertTrue(vaultlib.uses_yw(self.start))
+
+    def test_a_file_of_the_older_client_governs_it_too(self) -> None:
+        (self.start / ".dibs.toml").write_text("")
+        self.assertTrue(vaultlib.uses_yw(self.start))
+
+    def test_a_file_at_the_top_of_the_repository_governs_a_directory_below_it(self) -> None:
+        self.repository(with_file=True)
+        self.assertTrue(vaultlib.uses_yw(self.start))
+
+    def test_a_file_above_the_top_of_the_repository_governs_nothing_in_it(self) -> None:
+        self.repository(with_file=False)
+        (self.top / ".yw.toml").write_text("")
+        self.assertFalse(vaultlib.uses_yw(self.start))
+
+    def test_a_linked_worktree_is_governed_by_the_file_at_the_top_of_its_main_checkout(self) -> None:
+        self.assertTrue(vaultlib.uses_yw(self.worktree_beside(self.repository(with_file=True))))
+
+    def test_a_linked_worktree_whose_main_checkout_has_no_file_is_not_governed(self) -> None:
+        self.assertFalse(vaultlib.uses_yw(self.worktree_beside(self.repository(with_file=False))))
+
+    def test_a_worktree_of_a_bare_repository_is_not_governed_by_the_folder_the_repository_sits_in(self) -> None:
+        bare = self.top / "repository.git"
+        self.git("init", "-q", "--bare", "-b", "main", str(bare))
+        self.git("clone", "-q", str(bare), str(self.top / "seed"))
+        self.git("commit", "-q", "--allow-empty", "-m", "seed", cwd=self.top / "seed")
+        self.git("push", "-q", "origin", "main", cwd=self.top / "seed")
+        (self.top / ".yw.toml").write_text("")
+        worktree = self.top / "checkout-worktrees" / "feature"
+        self.git("worktree", "add", "-q", "-b", "feature", str(worktree), cwd=bare)
+        self.assertFalse(vaultlib.uses_yw(worktree))
+
+    def test_a_worktree_whose_repository_is_gone_is_not_governed(self) -> None:
+        start = self.worktree_beside(self.repository(with_file=True))
+        shutil.rmtree(str(self.checkout))
+        self.assertFalse(vaultlib.uses_yw(start))
+
+    def test_a_directory_that_merely_bears_the_name_governs_nothing(self) -> None:
+        (self.start / ".yw.toml").mkdir()
+        self.assertFalse(vaultlib.uses_yw(self.start))
 
 
 if __name__ == "__main__":

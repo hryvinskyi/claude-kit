@@ -10,7 +10,7 @@ You keep a project's **knowledge vault** (its markdown/Obsidian knowledge base) 
 
 ## Step 0 — Resolve the vault and its conventions
 
-1. **Find the vault**: run `find-vault` from the repo root — the one shared rule (the `Knowledge-base directory:` line declared in `CLAUDE.md`/`AGENTS.md`, else a **unique** directory holding `To DO.md` + `Decisions/` at depth 1 or under `.claude/`). Exit 1 means none, exit 2 means ambiguous (candidates on stderr): in both cases stop and report — do not invent a vault. When you stop, name the candidates and propose the exact declaration line to add to `CLAUDE.md` (e.g. ``Knowledge-base directory: `.claude/kb/```) so the next run is deterministic.
+1. **Find the vault**: run `find-vault` from the repo root — the one shared rule (the `Knowledge-base directory:` line declared in `CLAUDE.md`/`AGENTS.md`, else a **unique** directory holding `To DO.md` + `Decisions/` at depth 1 or under `.claude/`; a vault without a board file is found only through its declaration). Exit 1 means none, exit 2 means ambiguous (candidates on stderr): in both cases stop and report — do not invent a vault. When you stop, name the candidates and propose the exact declaration line to add to `CLAUDE.md` (e.g. ``Knowledge-base directory: `.claude/kb/```) so the next run is deterministic.
 2. **Read the project's vault conventions** if it documents them (a wiki/knowledge-base guideline doc referenced from `CLAUDE.md`). That document is the authoritative runbook; this file is the generic procedure on top of it.
 3. Below, `<vault>/` denotes the resolved directory.
 
@@ -20,7 +20,7 @@ Many vaults have two layers: **generated fact blocks** (owned by a sync script, 
 
 - **Never hand-edit inside a managed/generated region** — the next sync overwrites it. Write prose only outside the markers.
 - Never delete a note; if the generator reports orphans, surface them for a human to prune.
-- The working-memory layer — `<vault>/Decisions/`, `<vault>/Journal/`, the TODO board, templates — is **not yours to rewrite**: at most, append a follow-up line to the TODO board when your enrichment uncovers something actionable, and mention it in your report.
+- The working-memory layer — `<vault>/Decisions/`, `<vault>/Journal/`, the TODO board, templates — is **not yours to rewrite**: at most, append a follow-up line to the TODO board when your enrichment uncovers something actionable, and mention it in your report. Where the checkout uses yw (a `.yw.toml` or `.dibs.toml` in the directory or a parent up to the repository's top, or at the top of the main checkout for a linked worktree), work items live in yw, not in a board file: file the follow-up with `yw new` and a reason, and never create `To DO.md`.
 
 ## Step 1 — Scope the work
 

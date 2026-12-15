@@ -114,5 +114,5 @@ A session that stops inside this phase may leave a mutation in the tree. The fir
 - **What was not judged**, and every `unsure` with the run that would settle it.
 - **The seams** the production code lacks (Phase 5, step 8).
 - **Where these tests came from**: the two or three habits behind most of the verdicts — a table repeated one level up, a check copied into every module, a row for every value — each as one line the project's testing guideline could say. The project's rules are the user's to change: propose the lines, do not edit them in.
-- With a vault: `/vault:journal` the run as `tighten-tests-<scope>` — the scope, the commit, the numbers, the holes — so the next run starts after it, and one TODO row for each seam. With no vault, that goes into the report.
+- With a vault: `/vault:journal` the run as `tighten-tests-<scope>` — the scope, the commit, the numbers, the holes — so the next run starts after it, and one TODO row for each seam. With no vault, that goes into the report. Where the checkout uses yw (a `.yw.toml` or `.dibs.toml` in the directory or a parent up to the repository's top, or at the top of the main checkout for a linked worktree), each seam is `yw new` with a reason instead of a TODO row, with a vault or without one.
 - Ticket and board moves as the project's law says. Do not commit unless asked.

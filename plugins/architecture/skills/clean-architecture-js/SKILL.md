@@ -168,7 +168,7 @@ Design **from the domain outward**, so the plan honors the dependency rule by co
 
 The rule is global (the engineering standards, §*Architecture and tech debt*) and binds JS/TS exactly as it binds PHP; the guard hook `debt_guard.py` refuses an edit that parks debt behind a `TODO` or silences it with `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `biome-ignore` and their kin.
 
-> **Blast radius = the files you touch + their direct collaborators in the same module** — one hop: the modules they import and the modules that import them. It widens to the whole module only when the module is small (about fifteen files) or the change already touches most of it. Debt outside that set is logged (*Logged for later* plus one line on the vault's TODO board), never force-fixed.
+> **Blast radius = the files you touch + their direct collaborators in the same module** — one hop: the modules they import and the modules that import them. It widens to the whole module only when the module is small (about fifteen files) or the change already touches most of it. Debt outside that set is logged (*Logged for later* plus one line on the vault's TODO board, or `yw new` with a reason where the checkout uses yw (a `.yw.toml` or `.dibs.toml` in the directory or a parent up to the repository's top, or at the top of the main checkout for a linked worktree)), never force-fixed.
 
 Audit the blast radius for:
 - **Dependency-rule violations** — a domain or use-case module importing React, a store, `fetch`, `window`, `document`, storage, `process.env`, jQuery, the page's component framework or module loader → introduce a port.
@@ -198,7 +198,7 @@ Rules of engagement — same as the PHP skill: every remediation ships with its 
 ## Tech-debt in scope (must fix, with tests)
 - Blast radius: <files touched> · <direct collaborators> · <whole module only if small — say why>
 - Debt → remediation: <file>: <smell> → <fix>
-- Logged for later (outside blast radius): <item → why deferred>
+- Logged for later (outside blast radius): <item → why deferred> — where the checkout uses yw (a `.yw.toml` or `.dibs.toml` in the directory or a parent up to the repository's top, or at the top of the main checkout for a linked worktree), each is also `yw new` with a reason, not a board row
 
 ## Domain model
 - Types / value objects / unions / state machine — what each makes impossible.

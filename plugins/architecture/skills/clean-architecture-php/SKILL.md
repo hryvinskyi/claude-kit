@@ -158,7 +158,7 @@ Design **from the domain outward**, so the plan honors the dependency rule by co
 
 When planning a change, technical debt inside the **blast radius** is remediated as part of the *same* plan — never postponed with a TODO. The rule is global (the engineering standards, §*Architecture and tech debt*): it binds every stack and every workflow, not only PHP plans; the guard hook `debt_guard.py` refuses an edit that parks debt behind a `TODO` or a suppression. Scope is bounded, deliberately, so this stays achievable:
 
-> **Blast radius = the files you touch + their direct collaborators in the same module** — one hop: the classes they call and the classes that call them. It widens to the whole module only when the module is small (about fifteen classes or fewer) or the change already touches most of it. Debt strictly *outside* that set is logged as a follow-up (*Logged for later* below, plus one line on the vault's TODO board), never force-fixed: a feature is not a licence to refactor a module.
+> **Blast radius = the files you touch + their direct collaborators in the same module** — one hop: the classes they call and the classes that call them. It widens to the whole module only when the module is small (about fifteen classes or fewer) or the change already touches most of it. Debt strictly *outside* that set is logged as a follow-up (*Logged for later* below, plus one line on the vault's TODO board, or `yw new` with a reason where the checkout uses yw (a `.yw.toml` or `.dibs.toml` in the directory or a parent up to the repository's top, or at the top of the main checkout for a linked worktree)), never force-fixed: a feature is not a licence to refactor a module.
 
 Audit the blast radius and fix what you find:
 - **Dependency-rule violations** — an inner layer importing an outer concrete (an ORM class, a framework namespace, a service locator, `Request`) → introduce a port.
@@ -191,7 +191,7 @@ Rules of engagement:
 - Blast radius: <files touched> · <their direct collaborators> · <whole module only if small — say why>
 - Debt → remediation (each ships with its own tests):
   - <file/class>: <smell — e.g. switch-on-type / anemic model / boundary leak / god Helper> → <fix>
-- Logged for later (outside blast radius): <item → why deferred>
+- Logged for later (outside blast radius): <item → why deferred> — where the checkout uses yw (a `.yw.toml` or `.dibs.toml` in the directory or a parent up to the repository's top, or at the top of the main checkout for a linked worktree), each is also `yw new` with a reason, not a board row
 
 ## Domain model (inner)
 - Entities: <name → identity & responsibility>
