@@ -13,7 +13,7 @@ an edit grows it cannot be told, so the edit is refused with the reason.
 | `PreToolUse` | `Edit\|Write` | `guard_generated_regions.py` | an edit inside a `<!-- …generated:start --> … <!-- …generated:end -->` block, or a full-file `Write` over a file that has one (code files are exempt) |
 | `PreToolUse` | `Edit\|Write` | `plan_skill_gate.py` | a plan under `.claude/plans/` or in the Claude config directory's `plans/` (plan mode's, judged by the project of the session's cwd), or PHP or JS/TS source, written before the caller's own transcript shows the rubric it needs from the `architecture` plugin (`architecture:clean-architecture-php`, `architecture:clean-architecture-js`) and the references the target calls for, plus the skills of each stack plugin whose stack the project runs on (see *What counts as loading the rubric*, *Stack plugins*). A one-off script in a temporary directory (`/tmp`, `$TMPDIR`), written by a session working outside one, is not source and needs no rubric |
 | `PreToolUse` | `Edit\|Write` | `debt_guard.py` | a new deferral marker (`TODO`, `FIXME`, `@todo` …) or static-analysis suppression in a source file, a static-analysis baseline that ignores more than it did, and new `ignoreErrors` in a PHPStan configuration (see *What the debt guard reads*) |
-| `PreToolUse` | `Bash` | `bash_guard.py` | catastrophic commands (recursive force-delete of `/` or the home directory, force-push to a protected branch, destructive SQL, uploads to external hosts, regenerating an existing baseline), a `while`/`until` loop that waits with `sleep` and names no deadline (no `$SECONDS`, `date +%s`, counter comparison or `timeout`), a pass of the board queue (`board-queue tick`) started from a session, `gh` commands that bill the GraphQL allowance while the `github_rest_only` policy is on, and files written through the shell that the two guards above would refuse |
+| `PreToolUse` | `Bash` | `bash_guard.py` | catastrophic commands (recursive force-delete of `/` or the home directory, force-push to a protected branch, destructive SQL, uploads to external hosts, regenerating an existing baseline), a `while`/`until` loop that waits with `sleep` and names no deadline (no `$SECONDS`, `date +%s`, counter comparison or `timeout`), a pass of the board queue (`board-queue tick`) started from a session, `gh` commands that bill the GraphQL allowance while the `github_rest_only` policy is on, commands that print a stored password while the `forbid_secret_reads` policy is on, and files written through the shell that the two guards above would refuse |
 | `PreToolUse` | `mcp__.*` | `mcp_guard.py` | what the hooks above refuse, when an MCP tool writes a file, runs a shell command or runs SQL (see *MCP tools*); read-only MCP tools pass untouched |
 | `PostToolUse` | `Edit\|Write` | `php_lint.py` | nothing; it runs `php -l` on each edited PHP file and reports a syntax error at once |
 
@@ -341,16 +341,21 @@ Set in the environment of the session, or in a project's `.claude/settings.json`
 ## Policies
 
 Preferences that are one person's, not a rule for everyone, are off by default and read from
-`${XDG_CONFIG_HOME:-~/.config}/claude-kit/policies.toml`. Each policy is a top-level boolean:
+`${XDG_CONFIG_HOME:-~/.config}/claude-kit/policies.toml`. Each policy is a top-level boolean,
+and `forbid_secret_reads` reads the names of your own programs from two lists beside it:
 
 ```toml
 # ~/.config/claude-kit/policies.toml
 forbid_assistant_commit_trailers = true
+forbid_secret_reads = true
+secret_readers = ["showPassword"]   # your programs that print a stored password
+secret_runners = ["runRemote"]      # your programs that use one and print only a command's output
 ```
 
 | Policy | Default | When `true` |
 |---|---|---|
 | `forbid_assistant_commit_trailers` | `false` | `bash_guard.py` refuses a `git commit` whose message carries a `Co-Authored-By:` or `Claude-Session:` trailer, wherever the message comes from: `-m`, `-F`/`--file`, `--trailer` or a heredoc. It matches every `Co-Authored-By:` line, a human co-author's included |
+| `forbid_secret_reads` | `false` | `bash_guard.py` refuses a command that prints a stored password: macOS `security find-generic-password` or `find-internet-password` with `-w` or `-g`, and every program `secret_readers` names, wherever the command line runs it — directly, in `$(…)` or backticks, in a pipe, as an argument's substitution (`sshpass -p "$(…)"`), in `bash -c '…'`, or called by path, through a variable or as a shell's script. The refusal tells the session to use a program `secret_runners` names. A reader called with `-h`, `--help`, `-a` or `--all` and nothing else passes, so list only programs whose `--all` prints account names and no values. `security` without `-w` and `-g`, a command that stores a password and a lookup (`command -v`) pass too |
 | `github_rest_only` | `false` | `bash_guard.py` refuses the `gh` commands that run on GitHub's GraphQL API, whose rate-limit allowance the whole account shares: `gh issue`, `gh pr`, `gh project` and `gh search` (any action), `gh repo view`, `gh release list` and `gh api graphql`, also when reached as `command gh`, `env … gh`, an absolute path, after `&&`/`;`/`|`, inside `$(…)` or backticks (in an assignment or a double-quoted word too) or in a command line handed to a shell, and with `-R`/`--repo`/`--hostname` before the subcommand. The refusal names the REST form (`gh api --method POST repos/OWNER/REPO/issues …`) or, for `gh project`, the board queue. `gh api repos/…`, `gh auth`, `gh run`, `gh repo clone` and `gh release create` are never refused |
 
 The file is read line by line, the same way on every Python: each top-level `name = true` or
@@ -359,8 +364,15 @@ top level, and any other line is ignored — so one malformed line does not swit
 another line turns on. A missing file, an unreadable one, a value that is not a boolean, or a key
 inside a `[table]` leaves the policy at its default.
 
+A list is written on one line, `name = ["program", "other"]`. Each item is a program's name, or its
+path, of which the last part counts. A bracket, a comma or one quote left out costs no name, an
+item without quotes is dropped, and a value that is no list leaves the list empty. An empty
+`secret_readers` still leaves `security` refused.
+
 The environment overrides the file: `CLAUDE_KIT_<POLICY NAME IN CAPITALS>` (`1` or `true` for on,
-`0` or `false` for off, any case; any other value is ignored and the file decides). That is how a
+`0` or `false` for off, any case; any other value is ignored and the file decides). A list's variable
+holds names separated by commas or spaces (`CLAUDE_KIT_SECRET_READERS=showPassword,showToken`) and
+replaces the file's list, unless it names no program. That is how a
 project switches a policy on for itself without a machine-wide setting. `github_rest_only` is meant
 for a project that spends one account's GraphQL allowance on a board: it sets
 `"env": { "CLAUDE_KIT_GITHUB_REST_ONLY": "1" }` in its `.claude/settings.json`, and every other
@@ -369,6 +381,11 @@ project keeps using `gh pr create` as usual. To see what the hooks read:
 ```sh
 python3 plugins/guards/hooks/policies.py
 ```
+
+`forbid_secret_reads` reads the text of shell commands, so it stops an accidental leak and not a
+determined one. A script written to a file and run, or a program called from a `python` or `node`
+one-liner, is not seen. Neither are the other ways `security` gives a password out (`dump-keychain -d`,
+`export`, the commands `security -i` reads).
 
 ## Where the guard leaves files alone
 

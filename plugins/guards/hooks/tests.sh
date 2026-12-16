@@ -16,6 +16,7 @@ export CLAUDE_KIT_STATE_DIR="$TMP/state"
 export PYTHONDONTWRITEBYTECODE=1
 # A policy override in the caller's environment must not leak into the cases below.
 unset CLAUDE_KIT_GITHUB_REST_ONLY CLAUDE_KIT_FORBID_ASSISTANT_COMMIT_TRAILERS
+unset CLAUDE_KIT_FORBID_SECRET_READS CLAUDE_KIT_SECRET_READERS CLAUDE_KIT_SECRET_RUNNERS
 
 ok() { PASS=$((PASS + 1)); }
 ko() { FAIL=$((FAIL + 1)); echo "FAIL: $1"; }
@@ -192,6 +193,62 @@ case "$OUT" in "# $TMP/policy-home/.config/claude-kit/policies.toml"*"forbid_ass
 OUT=$(python3 "$H/policies.py")
 case "$OUT" in "# $POLICY"*"forbid_assistant_commit_trailers = true"*) ok ;; *) ko "policies: the script prints the effective value"; echo "$OUT" ;; esac
 python3 "$H/policies.py" no_such_policy >/dev/null 2>&1; [ $? -eq 2 ] && ok || ko "policies: an unknown policy name exits 2"
+# blocked: a command that prints a stored password, while the policy is on. `readSecret` is a wrapper
+# only the policy file names.
+# secret_case <name> <want_exit> <command>, under whatever policy state is set
+secret_case() { expect_exit "secrets: $1" "$2" "$(bash_json "$3")" "$B"; }
+KEYCHAIN_READ='security find-generic-password -a DEV -s ssh -w'
+SECRET_POLICY='forbid_secret_reads = true
+secret_readers = ["readSecret"]
+secret_runners = ["rc"]'
+printf '%s\n' "$SECRET_POLICY" > "$POLICY"
+secret_case "a wrapper called directly blocked" 2 'readSecret DEV'
+secret_case "a wrapper called by its path, in another case, blocked" 2 '/opt/bin/readsecret DEV'
+secret_case "a wrapper in a double-quoted substitution blocked" 2 'PW="$(readSecret DEV)"; true'
+secret_case "a wrapper as the password argument of sshpass blocked" 2 'sshpass -p "$(readSecret DEV)" ssh dev ls'
+secret_case "a wrapper in bash -c blocked" 2 "bash -c 'readSecret DEV'"
+secret_case "a wrapper piped into another command blocked" 2 'readSecret DEV | tr -d "\n"'
+secret_case "a wrapper run as a shell's script blocked" 2 'bash /opt/bin/readSecret DEV'
+secret_case "a wrapper held in a variable blocked" 2 'R=readSecret; $R DEV'
+secret_case "a wrapper handed its account by xargs blocked" 2 'echo DEV | xargs readSecret'
+secret_case "a listing option after an account blocked" 2 'readSecret DEV --all'
+secret_case "a keychain read with -w blocked" 2 "$KEYCHAIN_READ"
+secret_case "a keychain read with -g blocked" 2 'security find-generic-password -g -a DEV'
+secret_case "an internet password read with a grouped -w blocked" 2 'security -p "a prompt" find-internet-password -ws example.com'
+secret_case "a keychain read in a substitution blocked" 2 "sshpass -p \"\$($KEYCHAIN_READ)\" ssh dev ls"
+secret_case "a keychain lookup that prints no password allowed" 0 'security find-generic-password -a DEV -s ssh'
+secret_case "a keychain service named -w allowed" 0 'security find-generic-password -s -w'
+secret_case "storing a password allowed" 0 'security add-generic-password -U -a DEV -s ssh -w'
+secret_case "the runner allowed" 0 "rc dev85 'ls'"
+secret_case "the runner handed a substitution blocked" 2 'rc dev85 "$(readSecret DEV)"'
+for LISTING in -h --help -a --all; do
+  secret_case "a wrapper with only $LISTING allowed" 0 "readSecret $LISTING 2>&1"
+done
+secret_case "looking a wrapper up allowed" 0 'command -v readSecret'
+secret_case "command running a wrapper blocked" 2 'command -p readSecret DEV'
+secret_case "a commit message naming the reads allowed" 0 "git commit -m \"Refuse readSecret DEV and $KEYCHAIN_READ\""
+OUT=$(bash_json 'readSecret ACCOUNT-7' | python3 "$B" 2>&1)
+case "$OUT" in *"BLOCKED by bash_guard.py (guards plugin)"*"forbid_secret_reads policy is on"*'through `rc`'*) ok ;;
+  *) ko "secrets: the refusal names the policy and the runner to use"; echo "$OUT" ;; esac
+case "$OUT" in *ACCOUNT-7*|*policies.toml*|*CLAUDE_KIT_*) ko "secrets: the refusal repeats the command or says where the rule is switched off"; echo "$OUT" ;; *) ok ;; esac
+export CLAUDE_KIT_SECRET_READERS='otherReader, thirdReader'
+secret_case "the environment's names replace the file's: a new one blocked" 2 'thirdReader DEV'
+secret_case "the environment's names replace the file's: the file's allowed" 0 'readSecret DEV'
+export CLAUDE_KIT_SECRET_READERS=' , '
+secret_case "an environment that names nothing leaves the file's names" 2 'readSecret DEV'
+unset CLAUDE_KIT_SECRET_READERS
+# a malformed line costs at most itself: the rule stays on, and nothing else is refused
+printf 'forbid_secret_reads = true\nsecret_readers = ["readSecret", true, ""\nx = yes\n' > "$POLICY"
+secret_case "an unclosed list still names its wrappers" 2 'readSecret DEV'
+secret_case "a list's unquoted and empty items name no program" 0 'true; ls'
+printf 'forbid_secret_reads = true\nsecret_readers = readSecret\n' > "$POLICY"
+secret_case "a value that is no list names no wrapper" 0 'readSecret DEV'
+secret_case "a value that is no list leaves the keychain rule on" 2 "$KEYCHAIN_READ"
+printf 'forbid_secret_reads = "yes"\nsecret_readers = ["readSecret"]\n' > "$POLICY"
+secret_case "a policy that is not a boolean is off: a wrapper allowed" 0 'readSecret DEV'
+secret_case "a policy that is not a boolean is off: a keychain read allowed" 0 "$KEYCHAIN_READ"
+rm -f "$POLICY"
+secret_case "policy off by default" 0 "$KEYCHAIN_READ"
 printf 'forbid_assistant_commit_trailers = true\n' > "$POLICY"
 # blocked: rm / find
 expect_exit "bash: rm -rf / blocked" 2 "$(bash_json 'rm -rf /')" "$B"
