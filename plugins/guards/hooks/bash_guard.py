@@ -79,6 +79,17 @@ Rules (each has cases in tests.sh):
          a statement that is DROP DATABASE/SCHEMA/TABLE, TRUNCATE, or DELETE
          FROM without WHERE. A DROP DATABASE of a name ending in _test or
          _test<digits> is a rebuildable scratch database and is let through
+  secrets
+         only while the `forbid_secret_reads` policy is on (policies.py; off by
+         default): a command that prints a stored password --
+         `security find-generic-password|find-internet-password` with -w or -g
+         (also in a group, `-ws host`), and each program the person's
+         `secret_readers` list names, called by name, by path, through a
+         variable or as a shell's script. Called with -h, --help, -a or --all
+         and nothing else, a reader only prints its help or its account names,
+         and passes. What a `secret_runners` program does with the password
+         inside its own process is not seen; the refusal names those programs
+         as the way to run the command
   ddev   `ddev delete` with --omit-snapshot / -O (drops the DB, no snapshot)
   curl   curl/wget sending a request body or upload (-d/--data*/--json/-F/-T/
          --upload-file, spaced, `=`-joined or attached as in `-d@f`/`-sd@f`;
@@ -208,6 +219,7 @@ class Wrapper(NamedTuple):
     value_options: frozenset  # its options that take the next word as their value
     operands: int = 0  # the words it reads after its options and before the program
     shell_options: frozenset = frozenset()  # an option here, after the operands, runs the rest with `sh -c`
+    lookup_letters: frozenset = frozenset()  # a short option here only looks the program up, and runs nothing
 
 
 PROTECTED = {"main", "master", "develop", "production"}
@@ -220,7 +232,7 @@ WRAPPERS = {
         "--command-timeout", "-t", "--type", "-U", "--other-user", "-u", "--user",
     })),
     "doas": Wrapper(frozenset({"-a", "-C", "-u"})),
-    "command": Wrapper(frozenset()),
+    "command": Wrapper(frozenset(), lookup_letters=frozenset("vV")),
     "exec": Wrapper(frozenset({"-a"})),
     "nohup": Wrapper(frozenset()),
     "time": Wrapper(frozenset({"-f", "--format", "-o", "--output"})),
@@ -336,6 +348,9 @@ except Exception:  # pragma: no cover - without the policy reader every policy s
 
 TRAILER_POLICY = "forbid_assistant_commit_trailers"
 REST_POLICY = "github_rest_only"
+SECRET_POLICY = "forbid_secret_reads"
+SECRET_READERS = "secret_readers"
+SECRET_RUNNERS = "secret_runners"
 STANDARDS = "the engineering standards (CLAUDE.standards.md"
 
 
@@ -733,7 +748,8 @@ def strip_wrappers(argv):
 
     A wrapper's own options are skipped, each value option with its value, then its operands.
     When one of its shell options follows (`flock <lockfile> -c '<line>'`), the program that
-    runs is a shell reading that line, and `sh -c '<line>'` is returned.
+    runs is a shell reading that line, and `sh -c '<line>'` is returned. A lookup
+    (`command -v <name>`) runs no program and gives an empty list.
     """
     i = 0
     while i < len(argv):
@@ -746,6 +762,8 @@ def strip_wrappers(argv):
             break
         i += 1
         while i < len(argv) and argv[i].startswith("-"):
+            if wrapper.lookup_letters & set(argv[i][1:]):
+                return []
             i += option_words(argv[i], wrapper.value_options)
         i += wrapper.operands
         if i < len(argv) and argv[i] in wrapper.shell_options:
@@ -1628,6 +1646,94 @@ def eslint_suppressions_danger(argv, cwd):
             "removes fixed entries.")
 
 
+# ------------------------------------------------------------ stored passwords
+
+def program_names(word, ctx):
+    """The names a word calls a program by: its basename, the basename of each value of a variable
+    assigned on the line.
+
+    @return a set of names; None when the word is a substitution or a variable that cannot be read
+    """
+    text = str(word)
+    if getattr(word, "subs", None) or "$(" in text or "`" in text:
+        return None
+    values = ctx.expand(text) if ctx is not None else [text]
+    if values is None:
+        return None
+    if values is TEMPORARY:
+        return set()
+    return {os.path.basename(os.path.expandvars(os.path.expanduser(v))) for v in values}
+
+
+# The commands of macOS `security` that look a password up, each with its options that take a value.
+# -w prints the password alone, -g prints it to stderr beside the item
+KEYCHAIN_READS = {
+    "find-generic-password": frozenset(f"-{c}" for c in "acCDGjls"),
+    "find-internet-password": frozenset(f"-{c}" for c in "acCdDjlpPrst"),
+}
+KEYCHAIN_PRINTING_LETTERS = set("wg")
+SECURITY_VALUE_OPTIONS = frozenset({"-p"})
+# A secret reader called with one of these alone prints its help or the names of its accounts
+READER_LISTING_OPTIONS = {"-h", "--help", "-a", "--all"}
+
+
+def keychain_read(argv):
+    """The `security` command that prints a stored password, as its command and option; None when `argv` is none."""
+    if os.path.basename(argv[0]) != "security":
+        return None
+    j = 1 + after_options(argv[1:], SECURITY_VALUE_OPTIONS)
+    command = str(argv[j]) if j < len(argv) else ""
+    value_options = KEYCHAIN_READS.get(command)
+    if value_options is None:
+        return None
+    j += 1
+    while j < len(argv):
+        word = argv[j]
+        if not word.startswith("-"):
+            j += 1
+            continue
+        for letter in word[1:]:
+            if "-" + letter in value_options:
+                break  # the rest of the group is its value
+            if letter in KEYCHAIN_PRINTING_LETTERS:
+                return f"security {command} -{letter}"
+        j += option_words(word, value_options)
+    return None
+
+
+def secret_reader(argv, ctx, readers):
+    """The program of `readers` that a command runs to print a secret; None when it runs none, or only
+    asks one for its help or its account names. Names are compared without case, as a macOS volume
+    finds a program."""
+    called = argv
+    if (program_names(argv[0], ctx) or set()) & {*SHELLS, "source", "."}:
+        called = shell_script_operand(argv)
+    if not called or (len(called) == 2 and called[1] in READER_LISTING_OPTIONS):
+        return None
+    names = {name.casefold() for name in program_names(called[0], ctx) or ()}
+    return next((reader for reader in readers if reader.casefold() in names), None)
+
+
+def secret_danger(argv, ctx=None):
+    """Block a command that prints a stored password, when the policy says so.
+
+    The refusal names the program and never its arguments, which say whose password it is.
+    """
+    if policies is None:
+        return None
+    read = keychain_read(argv) or secret_reader(argv, ctx, policies.program_names(SECRET_READERS))
+    if read is None or not policies.enabled(SECRET_POLICY):
+        return None
+    runners = " or ".join(f"`{name}`" for name in policies.program_names(SECRET_RUNNERS))
+    way = (f"Run the remote command through {runners}, which reads the password inside its own process and "
+           "returns only the command's output." if runners else
+           "Run the command through a program that reads the password inside its own process and returns only "
+           "the command's output.")
+    return (f"`{read}` prints a stored password, and whatever a session runs can end up in its context. The "
+            f"{SECRET_POLICY} policy is on: a session never reads a password itself. {way} When that does not "
+            "cover the job, ask the user.")
+
+
 # ------------------------------------------------------------ board queue
 
 # The names the board queue's command line goes by: its wrapper and its entry point
@@ -1658,22 +1764,8 @@ def names_launcher(names):
 
 
 def board_queue_programs(word, ctx):
-    """The names a word calls a program by: its basename, the basename of each value of a variable
-    assigned on the line, `board-queue` for `$BOARD_QUEUE_CLI`.
-
-    @return a set of names; None when the word is a substitution or a variable that cannot be read
-    """
-    text = str(word)
-    if text in BOARD_QUEUE_CLI_WORDS:
-        return {"board-queue"}
-    if getattr(word, "subs", None) or "$(" in text or "`" in text:
-        return None
-    values = ctx.expand(text) if ctx is not None else [text]
-    if values is None:
-        return None
-    if values is TEMPORARY:
-        return set()
-    return {os.path.basename(os.path.expandvars(os.path.expanduser(v))) for v in values}
+    """The names a word calls a program by (program_names); `board-queue` for `$BOARD_QUEUE_CLI`."""
+    return {"board-queue"} if str(word) in BOARD_QUEUE_CLI_WORDS else program_names(word, ctx)
 
 
 def program_operand(argv, ctx):
@@ -3744,13 +3836,14 @@ SEGMENT_RULES = {
 
 
 def command_danger(argv, cwd, cmd, stdin, ctx=None):
-    """The reason one command is refused by its own rule, the baseline, SQL or board-queue rule, else None.
+    """The reason one command is refused by its own rule, the baseline, SQL, board-queue or secrets rule, else None.
 
     @param ctx the ShellWrites of the command line, whose variables name a program held in one
     """
     rule = SEGMENT_RULES.get(os.path.basename(argv[0]))
     return ((rule(argv, cwd, cmd) if rule else None) or baseline_danger(argv, cwd) or sql_danger(argv, stdin)
-            or baseline_removal_danger(argv, cwd, ctx) or board_queue_danger(argv, cwd, stdin, ctx))
+            or baseline_removal_danger(argv, cwd, ctx) or board_queue_danger(argv, cwd, stdin, ctx)
+            or secret_danger(argv, ctx))
 
 
 def judge(text, cwd, cmd, writes, depth=0, fed=(), timed=False):

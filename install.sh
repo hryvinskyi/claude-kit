@@ -336,11 +336,14 @@ import importlib.util, sys
 spec = importlib.util.spec_from_file_location("policies", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-print("# Personal policies of the claude-kit guard hooks: top-level booleans, each at its default.")
+print("# Personal policies of the claude-kit guard hooks, each at its default.")
 print("# A project switches one on for itself with CLAUDE_KIT_<NAME> in its .claude/settings.json")
 print("# \"env\" block; see plugins/guards/README.md.")
 for name, value in module.DEFAULTS.items():
     print("%s = %s" % (name, "true" if value else "false"))
+print("# Lists of your own programs, by name, that a policy above reads")
+for name, value in module.LIST_DEFAULTS.items():
+    print("%s = [%s]" % (name, ", ".join('"%s"' % item for item in value)))
 EOF
 }
 

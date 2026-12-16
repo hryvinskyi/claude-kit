@@ -145,6 +145,7 @@ class InstallTests(unittest.TestCase):
         policies = self.policy_file().read_text(encoding="utf-8")
         self.assertIn("forbid_assistant_commit_trailers = false\n", policies)
         self.assertIn("github_rest_only = false\n", policies)
+        self.assertIn("secret_readers = []\n", policies)
         home_after, kit_after = snapshot(self.home), snapshot(self.clone)
         self.claude_log.unlink()
         self.npm_log.unlink()
